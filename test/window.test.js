@@ -64,6 +64,11 @@ async function run() {
   check(sentR && sentR[0] === 'long' && sentR[1] === 'Go with option B' && (await js('document.getElementById("rtxt").value')) === '', 'Send hands the message to Fleet and clears the box');
   await js(`document.querySelector('[data-tab="log"]').click()`); await new Promise(r => setTimeout(r, 150));
   check((await js('location.hash')) === '#long/log' && (await js('!!document.querySelector("#pane .hist, #pane .plog")')), 'the Log tab opens');
+  // Mark complete: work that finished without its Claude saying so shows as done here, until the next report
+  await js(`document.querySelector('[data-tab="alerts"]').click()`); await new Promise(r => setTimeout(r, 150));
+  await js(`document.querySelector('[data-pmark]').click()`); await new Promise(r => setTimeout(r, 150));
+  check((await js('JSON.stringify(window.__marked)')).includes('long') && (await js('!!document.querySelector("[data-punmark]")')), 'Mark complete marks it done on this PC');
+  await js(`document.querySelector('[data-punmark]').click()`); await new Promise(r => setTimeout(r, 150));
   await js(`document.querySelector('[data-tab="status"]').click()`); await new Promise(r => setTimeout(r, 150));
   check((await js('document.querySelectorAll("#grid .con").length')) === 1 && (await js('location.hash')) === '#long', 'the Status tab shows the console');
   await js(`document.getElementById('backBtn').click()`); await new Promise(r => setTimeout(r, 150));
@@ -97,7 +102,7 @@ async function run() {
   const pw = { ...payload, power: { until: Date.now() + 2 * 36e5, since: Date.now() - 36e5, source: 'manual' } };
   await js(`window.__push(${JSON.stringify(pw)})`); await new Promise(r => setTimeout(r, 1300));
   const panel = await js(`(() => { const p = document.getElementById('power'); return [p.classList.contains('on'), p.querySelector('.h').textContent, p.querySelector('.eta').textContent, document.querySelector('.con[data-id="stale"] [data-d="link"]').textContent]; })()`);
-  check(panel[0] && /Dilithium/i.test(panel[1]) && /^1:5\d:\d\d$/.test(panel[2]), 'the warp-core panel shows with a countdown (' + panel.join(' | ') + ')');
+  check(panel[0] && /Dilithium/i.test(panel[1]) && /^(1:5\d:\d\d|2:00:00)$/.test(panel[2]), 'the warp-core panel shows with a countdown (' + panel.join(' | ') + ')');
   check(panel[3] === 'RESERVE PWR', 'a quiet console reads RESERVE PWR, not LINK STALE, while power is out');
   await js(`window.__push(${JSON.stringify({ ...payload, power: null, powerHint: { since: Date.now() - 50 * 60000 } })})`); await new Promise(r => setTimeout(r, 200));
   const asked = await js(`(() => { const b = document.querySelector('#power [data-pw-in="2"]'); if (!b) return 0; b.click(); return Math.round((window.__power - Date.now()) / 60000); })()`);

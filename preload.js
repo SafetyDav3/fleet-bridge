@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('fleet', {
   hide: () => ipcRenderer.send('hide'),
   quit: () => ipcRenderer.send('quit'),
   dismiss: (id, updated) => ipcRenderer.send('dismiss', id, updated),
+  markDone: (id, updated) => ipcRenderer.send('mark-done', id, updated),
   ack: (id, text) => ipcRenderer.send('ack', id, text),
   restore: id => ipcRenderer.send('restore', id),
   setView: patch => ipcRenderer.send('set-view', patch),

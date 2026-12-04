@@ -102,6 +102,7 @@ builds the installer and publishes release `v<version>`.
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **1.9.2**: Mark complete (Alerts tab) for work that finished without its Claude saying so: done on this PC until the project reports again.
 - **1.9.1**: First public release. Project screens with a Reply box back to Claude, two decks, alerts that open the chat in the Claude app, Warp core for when usage runs out, five themes including Supercar, full screen, phone push, quiet hours, and self-updates from this repo.
 
 ## Licence

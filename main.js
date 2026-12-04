@@ -43,6 +43,7 @@ let history = {};     // id -> the last 20 reports (time, step, pct, waiting, li
 let bounds = null;    // the main window's last size and position
 let power = null;     // { until, since, source }: Claude usage ran out; the fleet holds until `until` (ms)
 let powerHintSeen = ''; // the quiet spell the user already answered "not now" to
+let marked = {};      // id -> the `updated` value you marked complete on this PC; a newer report clears it
 let dismissed = {};   // id -> the `updated` value that was dismissed; shows again on a newer report
 let BUILD = { version: '', build: 'dev', commit: '', date: '' };
 
@@ -69,13 +70,14 @@ function loadSettings() {
   let raw = {};
   try { raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch {}
   dismissed = raw.dismissed && typeof raw.dismissed === 'object' ? raw.dismissed : {};
+  marked = raw.marked && typeof raw.marked === 'object' ? raw.marked : {};
   acked = raw.acked && typeof raw.acked === 'object' ? raw.acked : {};
   snoozed = raw.snoozed && typeof raw.snoozed === 'object' ? raw.snoozed : {};
   replies = raw.replies && typeof raw.replies === 'object' ? raw.replies : {};
   bounds = raw.bounds && typeof raw.bounds === 'object' ? raw.bounds : null;
   power = raw.power && Number(raw.power.until) > Date.now() ? raw.power : null;
   powerHintSeen = String(raw.powerHintSeen || '');
-  delete raw.dismissed; delete raw.acked; delete raw.snoozed; delete raw.bounds; delete raw.power; delete raw.powerHintSeen;
+  delete raw.dismissed; delete raw.marked; delete raw.replies; delete raw.acked; delete raw.snoozed; delete raw.bounds; delete raw.power; delete raw.powerHintSeen;
   try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')) || {}; } catch { history = {}; }
   settings = { ...DEFAULTS, ...raw };
   if (!SOUNDS.includes(settings.soundName)) settings.soundName = DEFAULTS.soundName;
@@ -84,7 +86,7 @@ function loadSettings() {
 }
 function saveSettings() {
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify({ ...settings, dismissed, acked, snoozed, replies, bounds, power, powerHintSeen }, null, 2));
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...settings, dismissed, marked, acked, snoozed, replies, bounds, power, powerHintSeen }, null, 2));
 }
 const historyFile = () => path.join(app.getPath('userData'), 'history.json');
 let historyTimer = null;
@@ -105,7 +107,7 @@ function recordHistory() {
 function prune() {
   if (!feed.ok) return;
   const ids = new Set(projects.map(p => p.id)); let n = 0;
-  for (const m of [acked, dismissed, snoozed]) for (const id of Object.keys(m)) if (!ids.has(id)) { delete m[id]; n++; }
+  for (const m of [acked, dismissed, snoozed, marked]) for (const id of Object.keys(m)) if (!ids.has(id)) { delete m[id]; n++; }
   if (n) saveSettings();
 }
 function applySettings() {
@@ -331,7 +333,7 @@ function sendStatus(force) {
   const now = Date.now();
   const powerHint = powerState(now);
   for (const id of Object.keys(snoozed)) if (snoozed[id].until <= now) delete snoozed[id];
-  const payload = { projects, feed, settings, dismissed, acked, snoozed, replies, history, update, power, powerHint, justUpdated, build: BUILD };
+  const payload = { projects, feed, settings, dismissed, marked, acked, snoozed, replies, history, update, power, powerHint, justUpdated, build: BUILD };
   // Only send when something changed: a redraw throws away focus and any click that is half-way through.
   const sig = JSON.stringify({ ...payload, feed: { ...feed, at: feed.ok ? 0 : feed.at } });   // the poll time alone is not a change
   if (win && !win.isDestroyed() && (force || sig !== lastSent)) { lastSent = sig; win.webContents.send('status', payload); }
@@ -565,6 +567,7 @@ ipcMain.handle('set-settings', (_e, s) => {
 ipcMain.on('open-options', openOptions);
 ipcMain.on('ack', (_e, id, text) => { if (id) acked[String(id)] = String(text || ''); else for (const p of projects.filter(isWaiting)) acked[p.id] = String(p.waiting); saveSettings(); sendStatus(); });
 ipcMain.on('dismiss', (_e, id, updated) => { dismissed[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
+ipcMain.on('mark-done', (_e, id, updated) => { if (updated === null) delete marked[String(id)]; else marked[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
 ipcMain.on('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismissed = {}; saveSettings(); sendStatus(); });
 ipcMain.on('set-view', (_e, patch) => {
   if (patch && ['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(patch.theme)) settings.theme = patch.theme;

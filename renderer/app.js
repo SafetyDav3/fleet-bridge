@@ -4,7 +4,9 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let STALE_MIN=45, DOWN_MIN=120, FADE_MIN=20;
 let showDone=false;
-const isDone=p=>p.done===true||(Number(p.pct)>=100&&!p.building&&!p.waiting);
+let marked={};
+const isMarked=p=>Object.prototype.hasOwnProperty.call(marked,p.id)&&marked[p.id]===String(p.updated||'');
+const isDone=p=>p.done===true||isMarked(p)||(Number(p.pct)>=100&&!p.building&&!p.waiting);
 const gone=p=>isDone(p)&&(Date.now()-(Date.parse(p.updated)||0))/60000>FADE_MIN;
 let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, powerSet=false, justUpdated=null, sound=true;
 const powerOut=()=>!!(power&&power.until>Date.now());
@@ -286,7 +288,10 @@ function pane(p,tab){
     h+=(wait?'<div class="pq w">⏸ '+esc(p.waiting)+'</div>':'<p class="phow">Nothing is waiting on you here.</p>')+
      (z?'<p class="phow">Alert snoozed until '+esc(hm(new Date(z.until)))+'.</p>':'')+
      '<div class="wb">'+(wait?'<button class="btn gh" data-psnooze="15">Snooze 15 min</button><button class="btn gh" data-psnooze="60">Snooze 1 h</button><button class="btn gh" data-pack>Dismiss this alert</button>':'')+
-     (hasChat?'<button class="btn gh" data-pchat>Open chat in Claude</button>':'')+'<button class="btn gh" data-phide>Close this console</button></div>'+
+     (hasChat?'<button class="btn gh" data-pchat>Open chat in Claude</button>':'')+
+     (isMarked(p)?'<button class="btn gh" data-punmark>Undo Mark complete</button>':p.done===true?'':'<button class="btn gh" data-pmark title="For work that finished without its Claude saying so. Only on this PC; the next report from the project replaces it.">Mark complete</button>')+
+     '<button class="btn gh" data-phide>Close this console</button></div>'+
+     (isMarked(p)?'<p class="phow">You marked this complete. It shows as done until the project reports again.</p>':'')+
      '<p class="phow">A dismissed alert comes back when Claude asks something new. A closed console comes back when the project reports again.</p>';
   }
   if(el.__h===h)return;
@@ -307,6 +312,8 @@ $('pane').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(b.dataset.psnooze){const m=Number(b.dataset.psnooze);snoozed[id]={text:String(p.waiting||''),until:Date.now()+m*60000};window.fleet.snooze(id,p.waiting,m);render()}
   else if(b.hasAttribute('data-pack')){acked[id]=String(p.waiting||'');window.fleet.ack(id,p.waiting);render()}
   else if(b.hasAttribute('data-pchat'))window.fleet.openChat(id);
+  else if(b.hasAttribute('data-pmark')){marked[id]=String(p.updated||'');window.fleet.markDone(id,p.updated||'');render()}
+  else if(b.hasAttribute('data-punmark')){delete marked[id];window.fleet.markDone(id,null);render()}
   else if(b.hasAttribute('data-phide')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');window.history.replaceState(null,'',location.pathname);render()}});
 
 function tick(){
@@ -342,11 +349,11 @@ const fullBtn=tool('Full screen','gh',()=>{if(document.fullscreenElement)documen
 fullBtn.title='Fill the screen (F11). Esc leaves full screen.';
 addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fullBtn.textContent=on?'Exit full screen':'Full screen';fullBtn.setAttribute('aria-pressed',String(on))});
 tool('Options','or',()=>window.fleet.openOptions());
-window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
+window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
   if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));
   projects=list||[];feed=f||feed;
   if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.motion=motion?'on':'off'}
-  if(dm)dismissed={...dm};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
+  if(dm)dismissed={...dm};if(mk)marked={...mk};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
   $('note').textContent=feed.ok?(feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''):(feed.error||'Link down.')+(feed.at?' Showing the last report from '+hm(new Date(feed.at))+'.':'');
   lastStale=projects.map(p=>linkState(p)+gone(p)).join();render()});
 window.fleet.onChime(c=>window.fleetSound.play(c.name,c.volume));
