@@ -1,0 +1,139 @@
+// The Fleet window, run for real in Electron with hostile status files and a stand-in for the app's bridge.
+// Checks: nothing in a status file runs as code; an unchanged update keeps the page's nodes and focus;
+// long text leaves the countdown on screen; every alert sound is audible; the Options page loads cleanly.
+// Run: npx electron test/window.test.js   (on Linux as root, add --no-sandbox; with no screen, wrap in xvfb-run)
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+const R = path.join(__dirname, '..', 'renderer');
+let failures = 0, passes = 0;
+const check = (ok, what) => { if (ok) passes++; else { failures++; console.error('FAIL: ' + what); } };
+
+const now = Date.now(), iso = m => new Date(now - m * 60000).toISOString();
+const projects = [
+  { id: 'xss', name: '<img src=x onerror="window.__x=1">Evil', step: '<script>window.__x=2</script>', waiting: '"><svg onload=window.__x=3>', updated: iso(1), pct: 40,
+    workers: [{ name: '<b onmouseover=window.__x=5>w</b>', state: 'active' }], stages: [{ name: '<i>s</i>', state: 'now' }], log: '<img src=x onerror=window.__x=4>', chat: 'javascript:alert(1)' },
+  { id: 'long', name: 'A project with a very long name that keeps going', step: 'Supercalifragilisticexpialidocious'.repeat(4), building: 'v9', updated: iso(2), pct: 63,
+    eta: new Date(now + 3.6e6).toISOString(), waiting: 'Approve this '.repeat(40), chat: 'https://claude.ai/code/session_test' },
+  { id: 'stale', name: 'Stale one', step: 'Quiet', updated: iso(60), pct: 20 },
+  { id: 'weird', name: 'Weird values', pct: 'abc', stages: 'nope', workers: null, eta: 'tomorrow', updated: 'garbage' },
+];
+const payload = { projects, feed: { ok: true, at: now }, settings: { staleMinutes: 45, downMinutes: 120, fadeMinutes: 20, view: 'consoles', theme: 'bridge', motion: true },
+  dismissed: {}, acked: {}, snoozed: {}, history: { long: [{ at: iso(5), step: 'a', pct: 50 }, { at: iso(2), step: 'b', pct: 63 }] }, update: null, build: { version: 'test', build: '0' } };
+
+async function run() {
+  const w = new BrowserWindow({ show: false, width: 1280, height: 860,
+    webPreferences: { preload: path.join(__dirname, 'stub-preload.js'), contextIsolation: false, sandbox: false } });
+  const errors = [];
+  w.webContents.on('console-message', (e, ...a) => { const lvl = e.level ?? a[0], msg = e.message ?? a[1]; if (process.env.DEBUG) console.log('[page]', lvl, msg); if (lvl === 'error' || lvl === 3) errors.push(msg); });
+  await w.loadFile(path.join(R, 'index.html'));
+  const js = c => w.webContents.executeJavaScript(c);
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 800));
+
+  check(!(await js('window.__x')), 'status text must never run as code');
+  check((await js('document.querySelectorAll(".con").length')) === 4, 'four consoles drawn');
+  check((await js('document.querySelectorAll("#alert [data-reply]").length')) === 2, 'every waiting alert has a Reply button');
+  check(!(await js('[...document.querySelectorAll("#tools button")].some(b => /tray/i.test(b.textContent))')) && (await js('[...document.querySelectorAll("#tools button")].some(b => /full screen/i.test(b.textContent))')), 'no Hide to tray button; a Full screen button');
+  check(!(await js('document.querySelector("[data-theme-set]")')), 'themes are in Options, not the toolbar');
+
+  // past its ETA: says Late and why, instead of counting up; finished: Complete, no clock
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [
+    { id: 'late', name: 'Late one', step: 'x', updated: iso(150), eta: iso(130), pct: 50 },
+    { id: 'fin', name: 'Finished', step: 'Done', updated: iso(10), eta: iso(30), pct: 100, done: true }] })})`); await new Promise(r => setTimeout(r, 1200));
+  const lateTxt = await js(`[document.querySelector('.con[data-id="late"] .eta').textContent, document.querySelector('.con[data-id="late"] .etasub').textContent, document.querySelector('.con[data-id="fin"] .eta').textContent]`);
+  check(/^Late 2 h 1\d$/.test(lateTxt[0]) && /no report since/.test(lateTxt[1]) && lateTxt[2] === 'Complete', 'a late ETA reads Late and why; a finished one reads Complete (' + lateTxt.join(' | ') + ')');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 500));
+
+  // two decks: Claude Code sessions on top, chats below; one deck only when there is nothing to split
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [
+    { id: 'cc', name: 'Code one', updated: iso(1), chat: 'https://claude.ai/code/session_x' },
+    { id: 'ch', name: 'Chat one', updated: iso(1), chat: 'https://claude.ai/chat/abc' },
+    { id: 'cw', name: 'Cowork one', updated: iso(1), kind: 'chat' }] })})`); await new Promise(r => setTimeout(r, 200));
+  const decks = await js(`[[...document.querySelectorAll('#grid > [data-id]')].map(e => e.dataset.id).join(','), [...document.querySelectorAll('#grid2 > [data-id]')].map(e => e.dataset.id).join(','), document.getElementById('deck1').classList.contains('on')]`);
+  check(decks[0] === 'cc' && decks[1] === 'ch,cw' && decks[2], 'Claude Code on the top deck, chats below (' + decks.join(' | ') + ')');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
+
+  // the project screen: Reply opens it at the Reply tab; a typed message survives a status update; Send hands it over
+  await js(`document.querySelector('.con[data-id="long"] [data-reply]').click()`); await new Promise(r => setTimeout(r, 200));
+  check((await js('location.hash')) === '#long/reply' && (await js('!!document.getElementById("rtxt")')), 'Reply on a card opens the project screen at Reply (' + (await js('location.hash')) + ')');
+  check((await js('getComputedStyle(document.getElementById("decks")).display')) === 'none', 'the project screen replaces the decks');
+  await js(`const t = document.getElementById('rtxt'); t.focus(); t.value = 'Go with option B'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: projects.map(p => p.id === 'long' ? { ...p, step: 'moved on' } : p) })})`); await new Promise(r => setTimeout(r, 200));
+  check((await js('document.getElementById("rtxt").value')) === 'Go with option B' && (await js('document.activeElement && document.activeElement.id')) === 'rtxt', 'a message being typed survives a status update');
+  await js(`document.querySelector('[data-send]').click()`); await new Promise(r => setTimeout(r, 200));
+  const sentR = await js('window.__sent');
+  check(sentR && sentR[0] === 'long' && sentR[1] === 'Go with option B' && (await js('document.getElementById("rtxt").value')) === '', 'Send hands the message to Fleet and clears the box');
+  await js(`document.querySelector('[data-tab="log"]').click()`); await new Promise(r => setTimeout(r, 150));
+  check((await js('location.hash')) === '#long/log' && (await js('!!document.querySelector("#pane .hist, #pane .plog")')), 'the Log tab opens');
+  await js(`document.querySelector('[data-tab="status"]').click()`); await new Promise(r => setTimeout(r, 150));
+  check((await js('document.querySelectorAll("#grid .con").length')) === 1 && (await js('location.hash')) === '#long', 'the Status tab shows the console');
+  await js(`document.getElementById('backBtn').click()`); await new Promise(r => setTimeout(r, 150));
+  await js(`document.querySelector('.con[data-id="stale"] .main').click()`); await new Promise(r => setTimeout(r, 150));
+  check((await js('location.hash')) === '#stale', 'clicking a card opens its screen');
+  await js(`document.getElementById('backBtn').click()`); await new Promise(r => setTimeout(r, 150));
+  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'supercar' } })})`); await new Promise(r => setTimeout(r, 200));
+  check((await js('document.documentElement.dataset.theme')) === 'supercar' && (await js('document.getElementById("ttl").textContent')) === 'Fleet // Cockpit', 'the Supercar theme applies');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
+
+  // an unchanged update keeps nodes and focus
+  const kept = await js(`(() => { const b = document.querySelector('.con .pl'); b.focus(); window.__push(${JSON.stringify(payload)}); return document.activeElement === b && document.contains(b); })()`);
+  check(kept, 'an identical update keeps the focused button');
+
+  // long text leaves the countdown inside the console
+  for (const width of [1280, 520]) {
+    w.setSize(width, 860); await new Promise(r => setTimeout(r, 300));
+    const fits = await js(`(() => { const c = document.querySelector('.con[data-id="long"]'), e = c.querySelector('.eta'); const a = c.getBoundingClientRect(), b = e.getBoundingClientRect(); return b.right <= a.right + 1 && b.width > 0; })()`);
+    check(fits, 'the countdown stays inside the console at ' + width + ' px');
+  }
+
+  // every sound renders audible audio, quieter than full scale
+  const sounds = await js(`Promise.all(window.fleetSound.names.map(async n => { const d = await window.fleetSound.render(n, 50); let pk = 0; for (const x of d) pk = Math.max(pk, Math.abs(x)); return [n, pk]; }))`);
+  for (const [n, pk] of sounds) check(pk > 0.02 && pk < 0.6, `sound ${n} is audible and not harsh (peak ${pk.toFixed(3)})`);
+
+  // Refresh says what it did
+  const said = await js(`(async () => { const b = [...document.querySelectorAll('#tools button')].find(x => x.textContent === 'Refresh'); b.click(); const during = b.textContent; await new Promise(r => setTimeout(r, 600)); return [during, b.textContent]; })()`);
+  check(said[0] === 'Checking…' && said[1] === '2 new reports', 'Refresh shows Checking… then what it found (' + said.join(' → ') + ')');
+
+  // out of usage: the yellow-alert panel with its countdown, and the quick "In 2 h" setter
+  const pw = { ...payload, power: { until: Date.now() + 2 * 36e5, since: Date.now() - 36e5, source: 'manual' } };
+  await js(`window.__push(${JSON.stringify(pw)})`); await new Promise(r => setTimeout(r, 1300));
+  const panel = await js(`(() => { const p = document.getElementById('power'); return [p.classList.contains('on'), p.querySelector('.h').textContent, p.querySelector('.eta').textContent, document.querySelector('.con[data-id="stale"] [data-d="link"]').textContent]; })()`);
+  check(panel[0] && /Dilithium/i.test(panel[1]) && /^1:5\d:\d\d$/.test(panel[2]), 'the warp-core panel shows with a countdown (' + panel.join(' | ') + ')');
+  check(panel[3] === 'RESERVE PWR', 'a quiet console reads RESERVE PWR, not LINK STALE, while power is out');
+  await js(`window.__push(${JSON.stringify({ ...payload, power: null, powerHint: { since: Date.now() - 50 * 60000 } })})`); await new Promise(r => setTimeout(r, 200));
+  const asked = await js(`(() => { const b = document.querySelector('#power [data-pw-in="2"]'); if (!b) return 0; b.click(); return Math.round((window.__power - Date.now()) / 60000); })()`);
+  check(asked >= 119 && asked <= 120, 'Warp core question → In 2 h sets power for two hours (' + asked + ' min)');
+
+  // a time being typed in the power question survives a status update
+  await js(`window.__push(${JSON.stringify({ ...payload, power: null, powerHint: { since: Date.now() - 50 * 60000 } })})`); await new Promise(r => setTimeout(r, 100));
+  const kept2 = await js(`(async () => { document.getElementById('pwAt').value = '18:30'; window.__push(${JSON.stringify({ ...payload, power: null, powerHint: { since: Date.now() - 50 * 60000 }, projects: payload.projects.slice(0, 3) })}); await new Promise(r => setTimeout(r, 100)); return document.getElementById('pwAt') && document.getElementById('pwAt').value; })()`);
+  check(kept2 === '18:30', 'a reset time being typed survives a status update (' + kept2 + ')');
+  // Change time opens the question over the countdown; Cancel brings the countdown back
+  await js(`window.__push(${JSON.stringify(pw)})`); await new Promise(r => setTimeout(r, 100));
+  const flow = await js(`(async () => { document.querySelector('[data-pw-edit]').click(); const a = document.getElementById('power').classList.contains('ask');
+    window.__push(${JSON.stringify({ ...pw, projects: payload.projects.slice(0, 2) })}); await new Promise(r => setTimeout(r, 100)); const b = document.getElementById('power').classList.contains('ask');
+    document.querySelector('[data-pw-no]').click(); const c = !!document.querySelector('#power .eta'); return [a, b, c]; })()`);
+  check(flow[0] && flow[1] && flow[2], 'Change time stays open through an update, and Cancel returns to the countdown (' + flow + ')');
+  // the countdown folds to one line with ✕ and comes back with Show; the question closes with ✕ even when Fleet asked it
+  await js(`window.__push(${JSON.stringify(pw)})`); await new Promise(r => setTimeout(r, 100));
+  const fold = await js(`(() => { document.querySelector('[data-pw-hide]').click(); const a = document.getElementById('power').classList.contains('slim'); document.querySelector('[data-pw-show]').click(); return [a, !document.getElementById('power').classList.contains('slim')]; })()`);
+  check(fold[0] && fold[1], 'the countdown folds to one line and opens again (' + fold + ')');
+  await js(`window.__push(${JSON.stringify({ ...payload, power: null, powerHint: { since: Date.now() - 50 * 60000 }, history: { a: [{ at: new Date(Date.now() - 3 * 36e5).toISOString() }] } })})`); await new Promise(r => setTimeout(r, 100));
+  const ask = await js(`(() => { const v = document.getElementById('pwAt').value; document.querySelector('#power .wx').click(); return [v, document.getElementById('power').classList.contains('on')]; })()`);
+  check(/^\d\d:00$/.test(ask[0]) && ask[1] === false, 'the reset time is filled in from the usage window, and ✕ closes the question (' + ask + ')');
+
+  // after an update, the window says so once
+  await js(`window.__push(${JSON.stringify({ ...payload, justUpdated: { from: '1.6.0', to: '1.7.0' } })})`); await new Promise(r => setTimeout(r, 100));
+  check(/Updated to Fleet 1\.7\.0/.test(await js(`document.getElementById('upd').textContent`)), 'the window says it was updated');
+
+  check(errors.length === 0, 'no errors in the main window: ' + errors.join(' | '));
+
+  const o = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, 'stub-preload.js'), contextIsolation: false, sandbox: false } });
+  const oerr = [];
+  o.webContents.on('console-message', (e) => { const lvl = e.level ?? e; if (lvl === 'error' || lvl === 3) oerr.push(e.message); });
+  await o.loadFile(path.join(R, 'options.html')); await new Promise(r => setTimeout(r, 500));
+  check((await o.webContents.executeJavaScript('document.getElementById("quietFrom").value')) === '21:00', 'Options fills in the quiet hours');
+  check(oerr.length === 0, 'no errors in Options: ' + oerr.join(' | '));
+}
+if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
+app.whenReady().then(run).then(() => { console.log(`window: ${passes} passed, ${failures} failed`); app.exit(failures ? 1 : 0); },
+  e => { console.error(e); app.exit(1); });

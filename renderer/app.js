@@ -1,0 +1,354 @@
+// Fleet bridge status: the main window. Everything shown here comes from status files, so every value is escaped.
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let STALE_MIN=45, DOWN_MIN=120, FADE_MIN=20;
+let showDone=false;
+const isDone=p=>p.done===true||(Number(p.pct)>=100&&!p.building&&!p.waiting);
+const gone=p=>isDone(p)&&(Date.now()-(Date.parse(p.updated)||0))/60000>FADE_MIN;
+let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, powerSet=false, justUpdated=null, sound=true;
+const powerOut=()=>!!(power&&power.until>Date.now());
+const isCode=p=>p.kind==='code'||(p.kind!=='chat'&&/^https:\/\/claude\.ai\/code\//.test(String(p.chat||'')));
+const chatOf=p=>typeof p.chat==='string'&&/^https:\/\/claude\.ai\//.test(p.chat)?p.chat:'';
+const isSnoozed=p=>{const z=snoozed[p.id];return !!(z&&z.text===String(p.waiting||'')&&z.until>Date.now())};
+const isAcked=p=>acked[p.id]===String(p.waiting||'');
+let projects=[], open={}, typed={}, view='consoles', theme='bridge', motion=true, dismissed={}, build=null, armed=null;
+const TABS=['status','reply','log','alerts'],TABN={status:'Status',reply:'Reply',log:'Log',alerts:'Alerts'};
+const route=()=>{let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch{}const [id,t]=h.split('/');return{id:id||'',tab:TABS.includes(t)?t:'status'}};
+const go=(id,tab)=>{location.hash=encodeURIComponent(id)+(tab&&tab!=='status'?'/'+tab:'')};
+let replies={},drafts={},rmsg={};
+const isHidden=p=>Object.prototype.hasOwnProperty.call(dismissed,p.id)&&dismissed[p.id]===String(p.updated||'');
+
+/* starfield */
+const cv=$('sky'),cx=cv.getContext('2d');let stars=[];
+function size(){cv.width=Math.ceil(innerWidth/2);cv.height=Math.ceil(innerHeight/2);stars=Array.from({length:120},()=>({x:Math.random()*2-1,y:Math.random()*2-1,z:Math.random()}))}
+size();addEventListener('resize',size);
+// 30 frames a second is plenty for a backdrop. Stars are batched into a few brightness steps (one path each)
+// instead of one stroke call per star, and the radar sweeps turn by CSS, not by script.
+const STEPS=6;let lastF=0;
+// Decoration runs only while Fleet is the window you are using; on a second screen it holds still and costs nothing.
+let focused=document.hasFocus();const setFocus=f=>{focused=f;document.documentElement.dataset.focus=f?'on':'off'};
+setFocus(focused);addEventListener('focus',()=>setFocus(true));addEventListener('blur',()=>setFocus(false));
+(function warp(ts){requestAnimationFrame(warp);
+ if(!motion||!focused||theme==='daylight'||theme==='minimal'||document.hidden)return;
+ if(ts-lastF<41)return;const dt=Math.min(.1,(ts-lastF)/1000||.041);lastF=ts;
+ cx.fillStyle='rgba(5,6,12,.35)';cx.fillRect(0,0,cv.width,cv.height);const w=cv.width/2,h=cv.height/2;
+ const paths=Array.from({length:STEPS},()=>new Path2D());
+ for(const s of stars){const pz=s.z;s.z-=.21*dt;if(s.z<=.02){s.z=1;s.x=Math.random()*2-1;s.y=Math.random()*2-1;continue}
+  const k=Math.min(STEPS-1,Math.floor((1-s.z)*STEPS)),P=paths[k];
+  P.moveTo(w+s.x/pz*w*.25,h+s.y/pz*h*.25);P.lineTo(w+s.x/s.z*w*.25,h+s.y/s.z*h*.25)}
+ for(let k=0;k<STEPS;k++){const b=(k+.5)/STEPS;cx.strokeStyle=(theme==='supercar'?'rgba(255,'+(90+k*20)+',70,':'rgba(220,225,255,')+b.toFixed(2)+')';cx.lineWidth=b*.9;cx.stroke(paths[k])}
+})(0);
+
+/* time helpers */
+const hm=d=>d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+function ago(ms){const m=Math.round(ms/60000);if(m<1)return'just now';if(m<60)return m+' min ago';const h=Math.floor(m/60);return h+' h '+(m%60)+' min ago'}
+function stardate(){const D=new Date();return (D.getFullYear()-1900)+'.'+String(Math.floor((D-new Date(D.getFullYear(),0,1))/864e5)).padStart(3,'0')}
+function hash(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)}
+
+function linkState(p){
+  if(isDone(p))return'ok';
+  if(powerOut()&&p.link!=='down')return'power';
+  if(p.link==='down')return'down';
+  const t=Date.parse(p.updated);if(!t)return'down';
+  const m=(Date.now()-t)/60000;return m>DOWN_MIN?'down':m>STALE_MIN?'stale':'ok'}
+
+function card(p){
+  const solo=route().id;
+  const id=esc(p.id), ls=linkState(p), wait=!!(p.waiting&&String(p.waiting).trim());
+  const pct=Math.max(0,Math.min(100,Number(p.pct)||0)), lit=Math.round(pct/5);
+  let seg='';for(let i=0;i<20;i++)seg+='<div class="sg'+(i<lit?' on':'')+(i===lit-1&&pct<100?' bl':'')+'"></div>';
+  const stages=(Array.isArray(p.stages)?p.stages:[]).map(s=>'<span class="'+(s.state==='done'?'dn':s.state==='now'?'nw bl':'')+'">'+esc(s.name)+'</span>').join('');
+  const ws=Array.isArray(p.workers)?p.workers:[];
+  const blips=ws.map((w,i)=>{const h=hash(w.name+i),a=(h%360)*Math.PI/180,r=14+(h%28);return '<circle cx="'+(50+r*Math.cos(a)).toFixed(1)+'" cy="'+(50+r*Math.sin(a)).toFixed(1)+'" r="4" fill="'+(w.state==='done'?'#5d6b62':'#7ee08a')+'"'+(w.state==='done'?'':' class="bl"')+'/>'}).join('');
+  const crew=ws.length?ws.map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">No away team deployed</div>';
+  const linkLbl=ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
+  const upd=Date.parse(p.updated);
+  let ft;
+  if(wait)ft='<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span>'+'<button class="ob" data-reply>Reply</button></div>';
+  else if(ls==='power')ft='<div class="ft s">Holding position on reserve power. Warp returns at '+esc(hm(new Date(power.until)))+'.</div>';
+  else if(ls!=='ok')ft='<div class="ft s">'+(ls==='stale'?'No report for a while. Hailing the crew…':'Link down. Last report '+esc(upd?ago(Date.now()-upd):'unknown')+'.')+'</div>';
+  else if(pct>=100&&!p.building)ft='<div class="ft">Mission complete. Standing by, Captain.</div>';
+  else ft='<div class="ft">All systems nominal. No input required, Captain.</div>';
+  const eta=Date.parse(p.eta);
+  return '<section class="con'+(isDone(p)?' fin':'')+(wait?' wait':'')+(ls!=='ok'&&!wait?' stale':'')+'" data-id="'+id+'">'+
+   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(solo?'':'<button class="pop" data-focus title="Show only this console">Focus ⤢</button>')+'<div class="el"></div><div class="tb"></div>'+
+   '<div class="side">'+
+    '<button class="pl a" data-d="rel">REL '+esc(p.live||'—')+'</button>'+
+    '<button class="pl b" data-d="bld">NEXT '+esc(p.building||'—')+'</button>'+
+    '<button class="pl c" data-d="crew">SWARM '+ws.filter(w=>w.state!=='done').length+'</button>'+
+    '<button class="pl '+linkCls+'" data-d="link">'+linkLbl+'</button>'+
+    (wait?'<button class="pl r bl" data-d="wait">INPUT REQ</button>':'')+
+    ((history[p.id]||[]).length>1?'<button class="pl c" data-d="hist">LOG '+history[p.id].length+'</button>':'')+
+    '<button class="pl a fill" data-d="code">'+esc(p.code||'')+'</button>'+
+   '</div>'+
+   '<div class="main">'+
+    '<div class="top"><div><div class="sub">'+esc(p.name||p.id)+' // Bridge status</div><div class="ttl">'+esc(p.step||'Standing by')+'</div></div>'+
+    '<div><div class="sub" style="text-align:right">'+esc(p.eta_label||'Warp to live')+'</div>'+(isDone(p)?'<div class="eta fin">Complete</div><div class="sub" style="text-align:right">'+(upd?'Finished '+esc(hm(new Date(upd))):'')+'</div>'
+     :'<div class="eta" data-eta="'+(eta||'')+'" data-upd="'+(upd||'')+'">--:--:--</div><div class="sub etasub" style="text-align:right">'+(eta?'ETA '+esc(hm(new Date(eta))):'No ETA')+'</div>')+'</div></div>'+
+    '<div class="body"><div class="lf">'+
+    '<div class="seg">'+seg+'</div><div class="pct">'+pct+'% complete</div>'+
+    (stages?'<div class="st">'+stages+'</div>':'')+
+    '<div class="log" data-log></div>'+
+    (p.next?'<div class="nx">Next heading // '+esc(p.next)+'</div>':'')+
+    '</div><div class="rt">'+
+    '<div class="sub">Away team // '+esc(p.building||'current work')+'</div>'+
+    '<div class="crew"><div class="radar" aria-hidden="true">'+(ws.some(w=>w.state!=='done')?'<i class="sw"></i>':'')+'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#8fb8ff" stroke-opacity=".45"/><circle cx="50" cy="50" r="28" fill="none" stroke="#8fb8ff" stroke-opacity=".25"/>'+blips+'</svg></div><div>'+crew+'</div></div>'+
+    '</div></div>'+
+    '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+
+    ft+
+    '<div class="upd">Last report '+esc(upd?hm(new Date(upd))+' ('+ago(Date.now()-upd)+')':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'+
+   '</div>'+
+   '<div class="eb"></div><div class="bb"></div></section>'}
+
+function detail(p,k){
+  const ws=(p.workers||[]).map(w=>w.name+(w.state==='done'?' (done)':' (active)')).join(', ');
+  const up=Date.parse(p.updated);
+  return {rel:'Live now: '+(p.live||'none')+(p.live_at?' since '+hm(new Date(p.live_at)):'')+'.',
+   bld:'Building: '+(p.building||'nothing')+'. Current step: '+(p.step||'')+'.'+(p.changed?' What changed: '+p.changed:''),
+   crew:ws?'Away team: '+ws+'.':'No builders deployed.',
+   link:'Last report '+(up?hm(new Date(up))+', '+ago(Date.now()-up):'never')+'. Stale after '+STALE_MIN+' min with no update, down after '+DOWN_MIN+' min.',
+   wait:'Waiting on you: '+(p.waiting||''),
+   hist:'Recent reports, newest first:\n'+(history[p.id]||[]).slice().reverse().map(h=>hm(new Date(h.at))+' · '+(h.waiting?'⏸ '+h.waiting:h.step||'')+(h.pct!=null?' · '+h.pct+'%':'')).join('\n'),
+   code:(p.name||'')+(p.next?' · Next: '+p.next:'')}[k]||''}
+
+
+function stateOf(p){const ls=linkState(p),wait=!!(p.waiting&&String(p.waiting).trim());return{ls,wait,done:isDone(p),pct:Math.max(0,Math.min(100,Number(p.pct)||0)),eta:Date.parse(p.eta),upd:Date.parse(p.updated)}}
+function msgOf(p,S){if(S.wait)return['w','⏸ Waiting on you: '+p.waiting];if(S.ls==='power')return['s','Holding on reserve power'];if(S.ls==='stale')return['s','No report for a while'];if(S.ls==='down')return['s','Link down'];if(S.done)return['','Mission complete'];return['','All systems nominal']}
+function tile(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
+  return '<article class="tile'+(S.wait?' wait':'')+(S.ls!=='ok'&&!S.wait?' stale':'')+(S.done?' fin':'')+'" data-id="'+esc(p.id)+'" tabindex="0">'+
+   '<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button>'+
+   '<h3>'+esc(p.name||p.id)+(p.building?' // '+esc(p.building):'')+'</h3><div class="ttl">'+esc(p.step||'Standing by')+'</div>'+
+   '<div class="mbar"><i style="width:'+S.pct+'%"></i></div>'+
+   '<div class="trow"><span>'+S.pct+'% · '+(Array.isArray(p.workers)?p.workers.filter(w=>w.state!=='done').length:0)+' working</span><span>'+(S.eta&&!S.done?'ETA '+esc(hm(new Date(S.eta)))+' ':'')+(S.done?'<b class="eta fin">Done</b>':'<b class="eta" data-eta="'+(S.eta||'')+'" data-upd="'+(S.upd||'')+'"></b>')+'</span></div>'+
+   '<div class="tmsg '+mc+'">'+esc(mt)+(S.wait?'<button class="ob" data-reply>Reply</button>':'')+'</div></article>'}
+function row(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
+  return '<div class="row'+(S.wait?' wait':'')+(S.ls!=='ok'&&!S.wait?' stale':'')+(S.done?' fin':'')+'" data-id="'+esc(p.id)+'" tabindex="0">'+
+   '<span class="dot '+(S.wait?'w':S.ls==='stale'?'s':S.ls==='down'?'d':'')+'"></span>'+
+   '<div class="nm">'+esc(p.name||p.id)+'<small>'+esc(p.building||p.code||'')+'</small></div>'+
+   '<div class="sp'+(S.wait?' w':'')+'" title="'+esc(S.wait?mt:p.step||'')+'">'+esc(S.wait?mt:p.step||'Standing by')+'</div>'+
+   '<div class="bc"><div class="mbar"><i style="width:'+S.pct+'%"></i></div><div class="lr" style="text-align:left">'+S.pct+'%</div></div>'+
+   (S.done?'<div class="ce eta fin">Done</div>':'<div class="ce eta" data-eta="'+(S.eta||'')+'" data-upd="'+(S.upd||'')+'"></div>')+
+   '<div class="lr">'+(S.upd?'Report '+esc(hm(new Date(S.upd))):'No report')+'</div>'+
+   (S.wait?'<button class="ob" data-reply>Reply</button>':'')+'<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button></div>'}
+function hiddenBar(){
+  const hid=projects.filter(isHidden);const el=$('hidBar');
+  if(!hid.length){el.innerHTML='';return}
+  el.innerHTML='<div><button class="chip" id="tgHid">'+(showHid?'Hide':'Show')+' '+hid.length+' closed</button></div>'+(showHid?hid.map(p=>'<div class="hl" data-id="'+esc(p.id)+'"><b>'+esc(p.name||p.id)+'</b><span>'+esc(p.step||'')+'</span><button class="chip" data-restore>Show again</button><button class="chip danger'+(armed===p.id?' arm':'')+'" data-remove>'+(armed===p.id?'Click again to remove for good':'Remove from fleet')+'</button></div>').join(''):'')}
+let showHid=false;
+// Out of Claude usage: yellow alert, warp core offline, a countdown to when power returns.
+const CRYSTAL='<svg viewBox="0 0 64 96" aria-hidden="true"><path d="M32 2 58 30 32 94 6 30Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M6 30h52M32 2 20 30l12 64 12-64Z" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/><path class="charge" d="M32 2 58 30 32 94 6 30Z"/></svg>';
+function estimateReset(){
+  const all=[];for(const id of Object.keys(history))for(const h of history[id]||[]){const t=Date.parse(h.at);if(t)all.push(t)}
+  for(const p of projects){const t=Date.parse(p.updated);if(t)all.push(t)}
+  if(!all.length)return null;
+  const last=Math.max(...all),first=Math.min(...all.filter(t=>t>last-5*36e5));
+  const d=new Date(first+5*36e5);if(d.getMinutes()||d.getSeconds()){d.setMinutes(0,0,0);d.setHours(d.getHours()+1)}
+  return d.getTime()>Date.now()?d.getTime():null}
+const hhmm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+let powerHidden=false;
+function showPower(){const el=$('power');
+  const keep=$('pwAt')&&$('pwAt').value;
+  if(powerOut()&&!powerSet){const u=new Date(power.until),left=power.until-Date.now(),total=Math.max(1,power.until-(power.since||power.until-3*36e5)),f=Math.max(0,Math.min(1,1-left/total));
+    if(powerHidden){el.className='warp slim on';el.innerHTML='<span class="k"><b class="bl">Yellow alert</b> // Warp core offline</span><span>Warp power in <b class="eta" data-eta="'+power.until+'"></b> at '+esc(hm(u))+'</span><button class="chip" data-pw-show>Show</button>';el.__ask='';return}
+    el.className='warp on';el.style.setProperty('--charge',f.toFixed(3));
+    el.innerHTML='<div class="core">'+CRYSTAL+'<span>'+Math.round(f*100)+'%</span></div>'+
+     '<div class="wtx"><div class="k"><b class="bl">Yellow alert</b> // Warp core offline</div><div class="h">Dilithium depleted</div>'+
+     '<div class="s">Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.</div></div>'+
+     '<div class="wcd"><div class="k">Warp power in</div><div class="eta" data-eta="'+power.until+'"></div><div class="s">at '+esc(hm(u))+(u.toDateString()!==new Date().toDateString()?' '+esc(u.toLocaleDateString([],{weekday:'short'})):'')+'</div>'+
+     '<div class="wb"><button class="chip" data-pw-edit>Change time</button><button class="chip" data-pw-clear>Power is back</button></div></div><button class="wx" data-pw-hide title="Fold this to one line" aria-label="Fold">✕</button>';
+  }else if(powerSet||powerHint){
+    if(el.classList.contains('ask')&&el.__ask===(powerSet?'set':'hint'))return;   // already asking: leave what is being typed alone
+    el.__ask=powerSet?'set':'hint';
+    const est=estimateReset();
+    el.className='warp ask on';
+    el.innerHTML='<div class="wtx"><div class="k">'+(powerHint?'All consoles went quiet at '+esc(hm(new Date(powerHint.since))):'Warp core')+'</div><div class="h">'+(powerHint?'Out of Claude usage?':'When does your usage reset?')+'</div>'+
+     '<div class="s">'+(est?'Filled in from when your projects started this usage window: '+esc(hm(new Date(est)))+'. If Claude showed a different time, change it. ':'Set the reset time Claude showed you. ')+'Fleet holds the fleet on reserve power and tells you when it is back.</div></div>'+
+     '<div class="wset"><div class="wb">'+[1,2,3,5].map(h=>'<button class="chip" data-pw-in="'+h+'">In '+h+' h</button>').join('')+'</div>'+
+     '<div class="wb"><label>At <input type="time" id="pwAt"></label><button class="chip go" data-pw-at>Set</button><button class="chip" data-pw-no>'+(powerHint&&!powerSet?'No, still running':'Cancel')+'</button></div></div>';
+    $('pwAt').value=keep||(est?hhmm(est):'');
+    el.insertAdjacentHTML('beforeend','<button class="wx" data-pw-no title="Close" aria-label="Close">✕</button>');
+  }else{el.className='warp';el.innerHTML=''}
+  if(!el.classList.contains('ask'))el.__ask=''}
+function showUpdate(){const el=$('upd');if(!update){el.innerHTML=justUpdated?'<span>Updated to Fleet '+esc(justUpdated.to)+' (from '+esc(justUpdated.from)+').</span> <button class="chip" data-seen>OK</button>':'';return}
+  el.innerHTML=update.state==='error'?'<span>Update failed: '+esc(update.error)+'</span> <button class="chip" data-install>Try again</button>'
+   :update.state==='downloading'?'<span>Downloading Fleet '+esc(update.version)+'… it restarts by itself when it is installed.</span>'
+   :'<span>Fleet '+esc(update.version)+' is ready'+(update.notes?': '+esc(update.notes):'')+'</span> <button class="chip go" data-install>Update now</button>'}
+// Update the grid in place: a console whose markup is unchanged keeps its DOM node, so focus, hover and a click
+// that is half-way through all survive a status update. Returns the nodes that were made new.
+function patch(g,items,make){
+  const old=new Map();for(const el of [...g.children]){if(el.dataset&&el.dataset.id)old.set(el.dataset.id,el);else el.remove()}
+  const made=new Set();
+  items.forEach((p,i)=>{const html=make(p);let el=old.get(p.id);old.delete(p.id);
+    if(!el||el.__h!==html){const t=document.createElement('template');t.innerHTML=html;const n=t.content.firstElementChild;n.__h=html;if(el)el.replaceWith(n);el=n;made.add(n)}
+    if(g.children[i]!==el)g.insertBefore(el,g.children[i]||null)});
+  for(const el of old.values())el.remove();
+  return made}
+function render(){
+  const g=$('grid');
+  const {id:solo,tab}=route();
+  let list=solo?projects.filter(p=>p.id===solo):projects.filter(p=>!isHidden(p));
+  const fin=solo?[]:list.filter(gone);if(!solo&&!showDone)list=list.filter(p=>!gone(p));
+  $('doneBar').innerHTML=fin.length?'<button id="tgDone">'+(showDone?'Hide':'Show')+' '+fin.length+' completed</button>':'';
+  const sorted=[...list].sort((a,b)=>(!!b.waiting-!!a.waiting)||(isDone(a)-isDone(b))||String(a.name||a.id).localeCompare(String(b.name||b.id)));
+  $('back').classList.toggle('on',!!solo);
+  const sp=solo&&projects.find(p=>p.id===solo);
+  $('ptabs').innerHTML=sp?TABS.map(t=>'<button class="chip" role="tab" data-tab="'+t+'" aria-selected="'+(t===tab)+'">'+TABN[t]+(t==='reply'&&sp.waiting?' <b class="bl">●</b>':'')+'</button>').join(''):'';
+  const paneOn=!!(sp&&tab!=='status');$('pane').classList.toggle('on',paneOn);$('decks').classList.toggle('off',paneOn);
+  if(paneOn)pane(sp,tab);else if($('pane').__h){$('pane').__h='';$('pane').innerHTML=''}
+  let fresh=null;const g2=$('grid2');g2.innerHTML='';$('deck1').classList.remove('on');$('deck2').classList.remove('on');
+  if(!sorted.length){g.innerHTML='<div class="empty">'+(solo?'No console named '+esc(solo)+' is reporting.':'No operations reporting right now. A project shows up here when its Claude posts its first status.')+'</div>'}
+  else{const v=solo?'consoles':view,make=v==='tiles'?tile:v==='list'?row:card,cls=n=>v==='tiles'?'tiles':v==='list'?'list':'grid'+(n===1?' one':'');
+    // Claude Code sessions on the top deck, chats and Cowork projects on the one below (only split when both have some)
+    const A=solo?sorted:sorted.filter(isCode),B=solo?[]:sorted.filter(p=>!isCode(p)),split=A.length&&B.length;
+    const top=split||A.length?A:B;
+    g.className=cls(top.length);fresh=patch(g,top,make);
+    if(split){g2.className=cls(B.length);for(const n of patch(g2,B,make))fresh.add(n);$('deck1').classList.add('on');$('deck2').classList.add('on')}}
+  hiddenBar();
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+  $('ttl').textContent=theme==='supercar'?'Fleet // Cockpit':'Fleet // Bridge status';
+  $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
+    const txt="Captain's log: "+(p.log||'No entries.');
+    if(typed[p.id]===txt)L.textContent=txt;else{typed[p.id]=txt;let i=0;(function ty(){if(!L.isConnected)return;L.textContent=txt.slice(0,i)+(i<txt.length?'▌':'');if(i++<txt.length)setTimeout(ty,22)})()}});
+  const w=sorted.filter(p=>p.waiting&&String(p.waiting).trim());
+  const al=$('alert');
+  const wa=w.filter(p=>!isAcked(p)&&!isSnoozed(p)&&!(p.id===solo&&tab!=='status'));   // the project's own screen already shows its question
+  if(wa.length){al.classList.add('on');al.innerHTML=wa.map(p=>{const t='⏸ Waiting on you: '+(p.name||p.id)+': '+p.waiting;return '<div class="al" data-id="'+esc(p.id)+'"><span title="'+esc(t)+'">'+esc(t)+'</span>'+
+    '<button class="ab" data-reply>Reply</button><button class="ab" data-snooze="15" title="Hide this alert for 15 minutes">15 min</button><button class="ab" data-snooze="60" title="Hide this alert for an hour">1 h</button>'+
+    '<button class="ax" title="Dismiss this alert (it comes back if the request changes)" aria-label="Dismiss alert">✕</button></div>'}).join('')}else{al.classList.remove('on');al.innerHTML=''}
+  w.forEach(p=>{if(isAcked(p))document.querySelectorAll('[data-id="'+CSS.escape(p.id)+'"].wait').forEach(e=>e.classList.add('ack'))});
+  const st=sorted.filter(p=>linkState(p)!=='ok').length;
+  $('cnt').textContent=(solo?'Single console // ':'')+(sorted.length-sorted.filter(isDone).length)+' running'+(sorted.filter(isDone).length?' · '+sorted.filter(isDone).length+' finished':'')+' · '+(w.length?w.length+' need you':'none need you')+(st?' · '+st+' quiet':'');
+  document.title=(wa.length?'⏸ ':'')+'Fleet bridge status'+(build?' '+build.version+' (build '+build.build+')':'');
+  tick()}
+
+$('doneBar').addEventListener('click',e=>{if(e.target.id==='tgDone'){showDone=!showDone;render()}});
+addEventListener('hashchange',render);
+$('alert').addEventListener('click',e=>{const al=e.target.closest('.al');if(!al)return;const id=al.dataset.id,p=projects.find(q=>q.id===id);if(!p)return;
+  if(e.target.closest('[data-reply]')){go(id,'reply');return}
+  const z=e.target.closest('[data-snooze]');if(z){const m=Number(z.dataset.snooze);snoozed[id]={text:String(p.waiting||''),until:Date.now()+m*60000};window.fleet.snooze(id,p.waiting,m);render();return}
+  if(!e.target.closest('.ax'))return;acked[id]=String(p.waiting||'');window.fleet.ack(id,p.waiting);render()});
+const el_reset=()=>{$('power').__ask='';$('power').classList.remove('ask')};
+$('power').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  const set=t=>{power={until:t,since:Date.now()};powerSet=false;powerHidden=false;el_reset();window.fleet.setPower(t);showPower();render()};
+  if(b.dataset.pwIn)set(Date.now()+Number(b.dataset.pwIn)*36e5);
+  else if(b.hasAttribute('data-pw-at')){const v=$('pwAt').value;if(!/^\d\d:\d\d$/.test(v)){$('pwAt').focus();return}const [h,m]=v.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);if(d<=new Date())d.setDate(d.getDate()+1);set(d.getTime())}
+  else if(b.hasAttribute('data-pw-no')){if(powerHint){window.fleet.powerHintNo(powerHint.since);powerHint=null}powerSet=false;el_reset();showPower()}
+  else if(b.hasAttribute('data-pw-edit')){powerSet=true;el_reset();showPower()}
+  else if(b.hasAttribute('data-pw-hide')){powerHidden=true;showPower()}
+  else if(b.hasAttribute('data-pw-show')){powerHidden=false;showPower()}
+  else if(b.hasAttribute('data-pw-clear')){power=null;window.fleet.setPower(0);showPower();render()}});
+$('upd').addEventListener('click',e=>{if(e.target.closest('[data-seen]')){justUpdated=null;window.fleet.seenUpdated();showUpdate();return}if(e.target.closest('[data-install]')){e.target.disabled=true;e.target.textContent='Downloading…';window.fleet.installUpdate()}});
+$('decks').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=e.target.closest('.tile,.row,.con');if(t&&e.target===t)go(t.dataset.id)}});
+addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();fullBtn.onclick()}else if(e.key==='Escape'&&route().id&&!document.fullscreenElement&&!e.target.closest('textarea')){window.history.replaceState(null,'',location.pathname+location.search);render()}});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;window.fleet.setView({view});if(location.hash)window.history.replaceState(null,'',location.pathname);render()});
+$('ptabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(route().id,b.dataset.tab)});
+$('hidBar').addEventListener('click',async e=>{
+  if(e.target.id==='tgHid'){showHid=!showHid;armed=null;hiddenBar();return}
+  const h=e.target.closest('.hl');if(!h)return;const id=h.dataset.id;
+  if(e.target.closest('[data-restore]')){delete dismissed[id];window.fleet.restore(id);render();return}
+  if(e.target.closest('[data-remove]')){if(armed!==id){armed=id;hiddenBar();return}armed=null;e.target.textContent='Removing…';const r=await window.fleet.removeProject(id);if(!r.ok)$('note').textContent='Could not remove '+id+': '+r.error;}
+});
+$('backBtn').addEventListener('click',()=>{window.history.replaceState(null,'',location.pathname+location.search);render()});
+$('decks').addEventListener('click',e=>{
+  const card=e.target.closest('[data-id]');if(!card)return;const id=card.dataset.id,p=projects.find(q=>q.id===id);if(!p)return;const solo=route().id===id;
+  if(e.target.closest('[data-reply]')){go(id,'reply');return}
+  if(e.target.closest('[data-x]')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');if(solo)window.history.replaceState(null,'',location.pathname);render();return}
+  if(e.target.closest('[data-focus]')){go(id);return}
+  const b=e.target.closest('.pl');
+  if(b){const k=b.dataset.d;if(k==='wait'){go(id,'reply');return}if(k==='hist'){go(id,'log');return}
+    const m=detail(p,k);if(!solo){open[id]=m;go(id);return}
+    const d=card.querySelector('[data-det]');if(open[id]===m){delete open[id];d.classList.remove('on')}else{open[id]=m;d.textContent=m;d.classList.add('on')}return}
+  if(!solo&&!e.target.closest('button,a,input,textarea'))go(id)});
+
+// The project screen: its own tabs, so a project can be run from here once it has been started in Claude.
+const when=t=>{const d=new Date(t);return hm(d)+(d.toDateString()!==new Date().toDateString()?' '+d.toLocaleDateString([],{weekday:'short'}):'')};
+function pane(p,tab){
+  const el=$('pane'),wait=!!(p.waiting&&String(p.waiting).trim()),sent=(replies[p.id]||[]).slice().reverse();
+  const seen=Date.parse(p.reply_seen)||0,nc=Date.parse(p.next_check),hasChat=!!chatOf(p);
+  const listen=!!p.listening&&!(nc&&nc<Date.now()-10*60000);
+  let h='<div class="ph"><div><div class="sub">'+esc(p.name||p.id)+(p.building?' // '+esc(p.building):'')+'</div><div class="ttl">'+esc(p.step||'Standing by')+'</div></div></div>';
+  if(tab==='reply'){
+    const how=wait?(listen?'Claude is waiting for you and checks for your answer'+(nc?' next at '+esc(when(nc)):' every few minutes')+'.':hasChat?'Claude has stopped to wait. Send copies your answer and opens the chat in Claude: paste it there with Ctrl+V.':'Claude has stopped to wait and is not checking for replies.')
+      :isDone(p)?(hasChat?'This work is finished. Send copies your message and opens the chat so you can start the next round.':'This work is finished.')
+      :'Claude is working. Your message reaches it at its next step.';
+    h+=(wait?'<div class="pq w">⏸ Claude asks: '+esc(p.waiting)+'</div>':'')+'<p class="phow">'+how+'</p>'+
+     '<textarea id="rtxt" rows="5" placeholder="Type your answer or new instructions for Claude" aria-label="Message to Claude"></textarea>'+
+     '<div class="wb"><button class="btn or" data-send>Send to Claude</button>'+(hasChat?'<button class="btn gh" data-paste title="Copy the message and open this chat in Claude">Copy and open chat</button>':'')+'<span class="rmsg" role="status">'+esc(rmsg[p.id]||'')+'</span></div>'+
+     (sent.length?'<h3>Sent</h3><ul class="sent">'+sent.map(r=>{const t=Date.parse(r.at);return '<li><span>'+esc(when(t))+'</span><span class="tx">'+esc(r.text)+'</span><b class="'+(seen>=t?'ok':'')+'">'+(seen>=t?'✓ Claude has it':r.via==='chat'?'Copied to the chat':'Waiting for Claude to pick it up')+'</b></li>'}).join('')+'</ul>':'');
+  }else if(tab==='log'){
+    const hs=(history[p.id]||[]).slice().reverse(),st=Array.isArray(p.stages)?p.stages:[];
+    h+='<div class="plog">'+esc("Captain's log: "+(p.log||'No entries.'))+'</div>'+(p.changed?'<p><b>Changed:</b> '+esc(p.changed)+'</p>':'')+(p.next?'<p><b>Next:</b> '+esc(p.next)+'</p>':'')+
+     (st.length?'<h3>Stages</h3><ol class="stg">'+st.map(x=>'<li class="'+(x.state==='done'?'dn':x.state==='now'?'nw':'')+'">'+esc(x.name)+'</li>').join('')+'</ol>':'')+
+     '<h3>Reports</h3>'+(hs.length?'<ul class="hist">'+hs.map(x=>'<li><span>'+esc(when(Date.parse(x.at)))+'</span>'+esc(x.waiting?'⏸ '+x.waiting:x.step||'')+(x.pct!=null?' · '+esc(x.pct)+'%':'')+'</li>').join('')+'</ul>':'<p class="phow">No reports kept yet.</p>');
+  }else{
+    const z=isSnoozed(p)?snoozed[p.id]:null;
+    h+=(wait?'<div class="pq w">⏸ '+esc(p.waiting)+'</div>':'<p class="phow">Nothing is waiting on you here.</p>')+
+     (z?'<p class="phow">Alert snoozed until '+esc(hm(new Date(z.until)))+'.</p>':'')+
+     '<div class="wb">'+(wait?'<button class="btn gh" data-psnooze="15">Snooze 15 min</button><button class="btn gh" data-psnooze="60">Snooze 1 h</button><button class="btn gh" data-pack>Dismiss this alert</button>':'')+
+     (hasChat?'<button class="btn gh" data-pchat>Open chat in Claude</button>':'')+'<button class="btn gh" data-phide>Close this console</button></div>'+
+     '<p class="phow">A dismissed alert comes back when Claude asks something new. A closed console comes back when the project reports again.</p>';
+  }
+  if(el.__h===h)return;
+  const ta=$('rtxt'),had=ta&&document.activeElement===ta,pos=ta&&[ta.selectionStart,ta.selectionEnd];
+  el.__h=h;el.innerHTML=h;
+  const nt=$('rtxt');if(nt){nt.value=drafts[p.id]||'';if(had){nt.focus();nt.setSelectionRange(pos[0],pos[1])}}}
+$('pane').addEventListener('input',e=>{if(e.target.id==='rtxt')drafts[route().id]=e.target.value});
+$('pane').addEventListener('keydown',e=>{if(e.target.id==='rtxt'&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sendIt('')}});
+async function sendIt(how){const id=route().id,ta=$('rtxt'),text=(ta&&ta.value||'').trim();if(!text){rmsg[id]='Type a message first.';ta&&ta.focus();render();return}
+  const btns=$('pane').querySelectorAll('[data-send],[data-paste]');btns.forEach(b=>b.disabled=true);rmsg[id]='Sending…';$('pane').querySelector('.rmsg').textContent=rmsg[id];
+  let r;try{r=await window.fleet.sendReply(id,text,how)}catch(e){r={ok:false,error:String(e)}}
+  btns.forEach(b=>b.disabled=false);
+  if(r.ok){drafts[id]='';if(ta)ta.value='';rmsg[id]=r.handed==='chat'?'Copied, and the chat is opening in Claude: paste with Ctrl+V and press Enter.':'Sent'+(r.saved==='drive'?' through Google Drive':'')+'. Claude picks it up at its next check.'}
+  else rmsg[id]='Not sent: '+(r.error||'unknown error');
+  $('pane').__h='';render()}
+$('pane').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=route().id,p=projects.find(q=>q.id===id);if(!p)return;
+  if(b.hasAttribute('data-send'))sendIt('');else if(b.hasAttribute('data-paste'))sendIt('paste');
+  else if(b.dataset.psnooze){const m=Number(b.dataset.psnooze);snoozed[id]={text:String(p.waiting||''),until:Date.now()+m*60000};window.fleet.snooze(id,p.waiting,m);render()}
+  else if(b.hasAttribute('data-pack')){acked[id]=String(p.waiting||'');window.fleet.ack(id,p.waiting);render()}
+  else if(b.hasAttribute('data-pchat'))window.fleet.openChat(id);
+  else if(b.hasAttribute('data-phide')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');window.history.replaceState(null,'',location.pathname);render()}});
+
+function tick(){
+  const n=new Date();$('clk').textContent=hm(n);$('sdt').textContent='Stardate '+stardate();
+  // Ahead of the ETA: a countdown. Past it: LATE and by how much, and the line under it says why, so a stale
+  // estimate reads as stale instead of a timer counting up for hours.
+  document.querySelectorAll('.eta[data-eta]').forEach(e=>{const t=Number(e.dataset.eta);if(!t){e.textContent='--:--';return}let x=Math.round((t-Date.now())/1000);const late=x<0;x=Math.abs(x);
+    const hms=(x/3600|0)+':'+String((x%3600)/60|0).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
+    e.classList.toggle('late',late);
+    if(!late||e.closest('.warp')){e.textContent=hms;return}
+    e.textContent='Late '+(x>=3600?(x/3600|0)+' h '+String((x%3600)/60|0).padStart(2,'0'):((x/60|0)||1)+' min');
+    const sub=e.parentElement&&e.parentElement.querySelector('.etasub'),u=Number(e.dataset.upd);
+    if(sub)sub.textContent='ETA was '+hm(new Date(t))+(u&&u<t?' · no report since':' · not re-estimated')})}
+setInterval(()=>{tick();if(power&&power.until<=Date.now()){power=null;showPower();render()}else if(powerOut()){const c=$('power').querySelector('.core span');if(c){const f=Math.max(0,Math.min(1,1-(power.until-Date.now())/Math.max(1,power.until-(power.since||power.until-3*36e5))));c.textContent=Math.round(f*100)+'%';$('power').style.setProperty('--charge',f.toFixed(3))}}},1000);
+let lastStale='';setInterval(()=>{const k=projects.map(p=>linkState(p)+gone(p)).join();if(k!==lastStale){lastStale=k;render()}},20000);
+
+
+
+/* live feed from the app */
+let feed={ok:false,error:'Connecting…'};
+function tool(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;$('tools').appendChild(b);return b}
+// Refresh says what it did: most checks find nothing new, and a button that changes nothing feels broken.
+const refreshBtn=tool('Refresh','gh',async()=>{if(refreshBtn.disabled)return;refreshBtn.disabled=true;refreshBtn.textContent='Checking…';
+  let r;try{r=await window.fleet.refresh()}catch(e){r={ok:false,error:String(e)}}
+  refreshBtn.textContent=!r.ok?'Link down':r.update?'Update ready':r.changed?r.changed+' new report'+(r.changed>1?'s':''):'Up to date';
+  refreshBtn.title=r.ok?'Checked at '+hm(new Date(r.at||Date.now())):(r.error||'');
+  setTimeout(()=>{refreshBtn.textContent='Refresh';refreshBtn.disabled=false},2500)});
+const warpBtn=tool('Warp core','gh',()=>{if(powerOut()){powerHidden=false;showPower()}else{powerSet=!powerSet;el_reset();showPower()}$('power').scrollIntoView({block:'nearest'})});
+warpBtn.title='Claude usage ran out? Set when it comes back, and Fleet counts down to it';
+const muteBtn=tool('Sound on','gh',()=>{sound=!sound;muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});
+muteBtn.title='Alert sounds on or off (notifications still show)';
+const fullBtn=tool('Full screen','gh',()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})});
+fullBtn.title='Fill the screen (F11). Esc leaves full screen.';
+addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fullBtn.textContent=on?'Exit full screen':'Full screen';fullBtn.setAttribute('aria-pressed',String(on))});
+tool('Options','or',()=>window.fleet.openOptions());
+window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
+  if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));
+  projects=list||[];feed=f||feed;
+  if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.motion=motion?'on':'off'}
+  if(dm)dismissed={...dm};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
+  $('note').textContent=feed.ok?(feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''):(feed.error||'Link down.')+(feed.at?' Showing the last report from '+hm(new Date(feed.at))+'.':'');
+  lastStale=projects.map(p=>linkState(p)+gone(p)).join();render()});
+window.fleet.onChime(c=>window.fleetSound.play(c.name,c.volume));
+tick();
+}

@@ -1,0 +1,104 @@
+# Fleet bridge status
+
+A small Windows tray app that watches your running Claude projects and calls you when one needs you.
+
+You start a piece of work in Claude. While it runs, that Claude posts a short status file at every step. Fleet shows
+every project as a console on a starship-style bridge (or a supercar cockpit, if you prefer): the current step,
+progress, an ETA countdown, the stages, a captain's log, and a red **Waiting on you** alert with a sound and a
+Windows notification the moment a project needs an answer. Then you answer from Fleet, and the work carries on.
+No need to go back into the chat.
+
+- **Project screens.** Click a console to open its own screen: Status, Reply, Log and Alerts.
+- **Reply to Claude from Fleet.** Fleet saves your message where that project's Claude picks it up: at its next
+  step when it is working, or at its next check-in when it is waiting on you. Fleet marks it "Claude has it" once it is
+  read. For a plain chat that cannot check, Fleet copies your message and opens the chat in the Claude app to paste.
+- **Alerts** with soft console tones, reminders, snooze, quiet hours and optional phone push through
+  [ntfy](https://ntfy.sh). A click on an alert opens that chat, in the Claude desktop app when it is installed.
+- **Two decks:** Claude Code sessions on top, chats and other projects below.
+- **Out of usage?** "Warp core" counts down to when your Claude usage comes back and tells you when it does.
+- **Views:** Consoles, Tiles, List. **Themes** (in Options): Bridge, Deep space, Daylight, Minimal, Supercar.
+  Full screen with F11.
+- **Light:** no frameworks, built-in fonts, decoration only while the window is in front, nothing sent anywhere
+  except the GitHub/ntfy requests you set up.
+- **Updates itself** from this repo's releases (no sign-in needed).
+
+Fleet is an independent fan-made project. It is not made by or affiliated with Anthropic or any film or TV studio.
+
+## Install
+
+Download `Fleet bridge status Setup <version>.exe` from the [latest release](../../releases/latest) and run it.
+Fleet sits in the hidden icons by the clock; X hides the window there, and Quit is on the tray icon's menu.
+
+Then tell Fleet where your projects report (Options):
+1. **A status repo** on GitHub (a private one is best: your reports are your business). Make a repo, put its
+   `owner/name` in Options, and give Fleet a GitHub token that can read it (and write to it, for replies and for
+   "Remove from fleet"). The token is kept encrypted with Windows' own protection.
+2. **And/or a Google Drive folder** named `Fleet status` that Drive for desktop syncs to the PC. Projects that cannot
+   reach GitHub post there through Google Drive.
+
+## How a project reports in (for Claude)
+
+Ask each project's Claude to keep a status file up to date: one JSON file per project, `status/<id>.json` in the
+status repo (or `<id>.json` in the Drive folder). `id` is lowercase letters, digits and hyphens. Post at every step,
+when work starts or stops waiting on you, and when a release goes live. `updated` must be the current time (ISO, UTC):
+45 minutes without a report shows LINK STALE, 2 hours LINK DOWN.
+
+```json
+{
+  "id": "website",
+  "name": "Website",
+  "kind": "code",
+  "building": "1.2: contact form",
+  "step": "Testing the form on phones",
+  "pct": 60,
+  "eta": "2026-12-05T18:30:00Z",
+  "eta_label": "Warp to 1.2",
+  "stages": [{ "name": "Build", "state": "done" }, { "name": "Test", "state": "now" }, { "name": "Release", "state": "todo" }],
+  "workers": [{ "name": "Claude", "state": "active" }],
+  "log": "The form works on desktop; checking phones.",
+  "waiting": "",
+  "chat": "https://claude.ai/code/session_...",
+  "updated": "2026-12-05T17:42:00Z"
+}
+```
+
+Fields: `id` and `updated` are required. `name`; `kind` ("code" for a Claude Code session, "chat" for a chat or other
+project: picks the deck); `code` (a short tag); `live`, `live_at`; `building`; `step`; `pct` (0-100); `eta` (ISO; keep
+it honest: re-estimate when the plan changes, or Fleet shows it as Late); `eta_label`; `stages`
+[{name, state: done|now|todo}]; `workers` [{name, state: active|done}]; `log`; `changed`; `next`; `waiting` (empty, or
+exactly what you must do); `chat` (the claude.ai link to the conversation, for Open chat); `done` (true when finished:
+it fades out after 20 minutes); `usage` ("out") with `usage_resets` (ISO); and for replies, below, `listening`,
+`next_check` and `reply_seen`.
+
+### Replies
+
+When you send a reply, Fleet writes `replies/<id>.json` in the status repo (or `<id>.reply.json` in the Drive folder):
+
+```json
+{ "id": "website", "text": "Go with option B", "at": "2026-12-05T17:50:12Z", "from": "Fleet" }
+```
+
+The project's Claude reads it before each status post while it works. When it stops to wait on you, a Claude that can
+schedule a message back into its own conversation books check-ins (2, 5, 10, 15 minutes, then every 30) and posts
+`listening: true` and `next_check`. When a reply arrives it sets `reply_seen` to the reply's `at` and carries on.
+
+## Build and test
+
+```
+npm install
+npm test        # on Linux without a screen: xvfb-run -a npm test
+npm start       # run without installing
+npm run dist    # build the Windows installer
+```
+
+`test/alerts.test.js` drives the alert logic (notify, sound, remind, snooze, quiet hours, phone push, alert clicks)
+against a fake clock. `test/window.test.js` opens the real window with hostile status files (nothing in a report ever
+runs as code) and checks the views, the project screens, the Reply box and Options.
+
+Every push to `main` runs the tests on Windows. When `version` in `package.json` has no release yet, the same job
+builds the installer and publishes release `v<version>`.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The bundled Antonio and JetBrains Mono fonts are under the SIL Open Font Licence
+(`renderer/fonts/`).

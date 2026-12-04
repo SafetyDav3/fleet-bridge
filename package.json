@@ -1,0 +1,49 @@
+{
+  "name": "fleet-status",
+  "productName": "Fleet bridge status",
+  "version": "1.9.1",
+  "description": "A Windows tray app that watches your running Claude projects and alerts you when one needs input.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "stamp": "node scripts/stamp.js",
+    "prestart": "node scripts/stamp.js",
+    "start": "electron .",
+    "predist": "node scripts/stamp.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "test": "node test/alerts.test.js && electron test/window.test.js --no-sandbox"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.safetydav3.fleetstatus",
+    "productName": "Fleet bridge status",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "build/*.png",
+      "build/*.ico",
+      "build.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "author": "SafetyDav3",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SafetyDav3/fleet-bridge.git"
+  }
+}

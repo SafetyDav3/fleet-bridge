@@ -1,0 +1,5 @@
+/* Fonts ship with the app (SIL Open Font License, see fonts/): no request to Google, and they work offline. */
+@font-face{font-family:Antonio;font-weight:400;font-display:swap;src:url(fonts/antonio-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Antonio;font-weight:600;font-display:swap;src:url(fonts/antonio-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Antonio;font-weight:700;font-display:swap;src:url(fonts/antonio-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}

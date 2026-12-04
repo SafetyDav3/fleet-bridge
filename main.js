@@ -1,0 +1,681 @@
+// Fleet bridge status: a Windows tray app that shows live status of every running Claude project.
+// Status comes from status/*.json in a private GitHub repo, and from the Google Drive folder "Fleet status" synced to this PC.
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, safeStorage, net, screen, clipboard } = require('electron');
+const { execFile, spawn } = require('child_process');
+const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
+
+const DEFAULTS = {
+  repo: '',            // your status repo, owner/name (private is fine); set it in Options
+  driveFolder: '',      // '' = find "<drive>:\\My Drive\\Fleet status" automatically
+  closeToTray: true,
+  startWithWindows: true,
+  startHidden: false,
+  alwaysOnTop: false,
+  notifications: true,
+  sound: true,          // play an alert sound when a project starts waiting on you
+  soundName: 'console', // console | hail | sensor
+  volume: 50,           // 0-100
+  remindMinutes: 10,    // sound again while an alert is still open; 0 = once only
+  quietOn: false,       // no alert sound between quietFrom and quietTo (notifications still show, silently)
+  quietFrom: '21:00',
+  quietTo: '06:00',
+  doneChime: false,     // a softer sound and a notification when a project finishes
+  pushTopic: '',        // ntfy topic for phone alerts; '' = off
+  pushServer: 'https://ntfy.sh',
+  pushAfterMinutes: 10, // send to the phone once an alert has been open this long
+  pushDetail: false,    // include the request text and chat link in the phone alert
+  checkUpdates: true,   // look for a newer installer in the repo's releases
+  openChatIn: 'app',    // 'app' = the Claude desktop app when it is installed, 'browser' = the default browser
+  pollSeconds: 20,
+  staleMinutes: 45,
+  downMinutes: 120,
+  fadeMinutes: 20,
+  theme: 'bridge',
+  view: 'consoles',
+  motion: true,
+};
+let acked = {};       // id -> the waiting text that was acknowledged (alert X'd)
+let snoozed = {};     // id -> { text, until }: an alert hidden for a while; it comes back as a new alert
+let history = {};     // id -> the last 20 reports (time, step, pct, waiting, live)
+let bounds = null;    // the main window's last size and position
+let power = null;     // { until, since, source }: Claude usage ran out; the fleet holds until `until` (ms)
+let powerHintSeen = ''; // the quiet spell the user already answered "not now" to
+let dismissed = {};   // id -> the `updated` value that was dismissed; shows again on a newer report
+let BUILD = { version: '', build: 'dev', commit: '', date: '' };
+
+let win = null, optWin = null, tray = null, quitting = false;
+let settings = { ...DEFAULTS };
+let projects = [];          // latest parsed status docs
+let shas = {};              // file name -> sha, to fetch only what changed
+let feed = { ok: false, error: 'Connecting…', at: 0 };
+let seenWaiting = null;
+let lastChime = 0;          // when the alert sound last played
+const SOUNDS = ['console', 'hail', 'sensor'];
+const ZERO_OK = ['volume', 'remindMinutes'];   // numbers where 0 is a real choice, not "use the default"
+let pollTimer = null, polling = false;
+let notes = new Set();      // live notifications: kept so Windows can still call their click handler
+let firstSeen = {}, pushed = {};   // alert key -> when it was first seen / whether it went to the phone
+let seenDone = null;
+let justUpdated = null;   // { from, to } for one start after an update: the window says so once
+let update = null, lastUpdateCheck = 0, lastSent = '', trayState = '';
+const isClock = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v));
+
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let replies = {};
+function loadSettings() {
+  let raw = {};
+  try { raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch {}
+  dismissed = raw.dismissed && typeof raw.dismissed === 'object' ? raw.dismissed : {};
+  acked = raw.acked && typeof raw.acked === 'object' ? raw.acked : {};
+  snoozed = raw.snoozed && typeof raw.snoozed === 'object' ? raw.snoozed : {};
+  replies = raw.replies && typeof raw.replies === 'object' ? raw.replies : {};
+  bounds = raw.bounds && typeof raw.bounds === 'object' ? raw.bounds : null;
+  power = raw.power && Number(raw.power.until) > Date.now() ? raw.power : null;
+  powerHintSeen = String(raw.powerHintSeen || '');
+  delete raw.dismissed; delete raw.acked; delete raw.snoozed; delete raw.bounds; delete raw.power; delete raw.powerHintSeen;
+  try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')) || {}; } catch { history = {}; }
+  settings = { ...DEFAULTS, ...raw };
+  if (!SOUNDS.includes(settings.soundName)) settings.soundName = DEFAULTS.soundName;
+  try { BUILD = { ...BUILD, ...JSON.parse(fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8')) }; } catch {}
+  BUILD.version = app.getVersion();
+}
+function saveSettings() {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...settings, dismissed, acked, snoozed, replies, bounds, power, powerHintSeen }, null, 2));
+}
+const historyFile = () => path.join(app.getPath('userData'), 'history.json');
+let historyTimer = null;
+function saveHistory() { clearTimeout(historyTimer); historyTimer = setTimeout(() => { try { fs.writeFileSync(historyFile(), JSON.stringify(history)); } catch {} }, 2000); }
+function recordHistory() {
+  let changed = false;
+  for (const p of projects) {
+    const h = history[p.id] || (history[p.id] = []), last = h[h.length - 1];
+    if (!p.updated || (last && last.at === p.updated)) continue;
+    h.push({ at: p.updated, step: String(p.step || '').slice(0, 160), pct: p.pct == null ? null : Number(p.pct) || 0,
+      waiting: String(p.waiting || '').slice(0, 160), live: String(p.live || '').slice(0, 60) });
+    if (h.length > 20) h.splice(0, h.length - 20);
+    changed = true;
+  }
+  for (const id of Object.keys(history)) if (!projects.some(p => p.id === id) && !(history[id] || []).some(e => Date.now() - Date.parse(e.at) < 7 * 864e5)) { delete history[id]; changed = true; }
+  if (changed) saveHistory();
+}
+function prune() {
+  if (!feed.ok) return;
+  const ids = new Set(projects.map(p => p.id)); let n = 0;
+  for (const m of [acked, dismissed, snoozed]) for (const id of Object.keys(m)) if (!ids.has(id)) { delete m[id]; n++; }
+  if (n) saveSettings();
+}
+function applySettings() {
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!settings.startWithWindows, args: ['--hidden'] });
+  if (win) win.setAlwaysOnTop(!!settings.alwaysOnTop);
+  restartPolling();
+  sendStatus();
+}
+
+// ---------- GitHub feed via gh ----------
+// gh.exe may not be on the PATH this app inherited (per-user installs add PATH later), so look in the usual places.
+function ghPath() {
+  const env = process.env, cands = [
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'GitHub CLI', 'gh.exe'),
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'GitHub CLI', 'bin', 'gh.exe'),
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'gh.exe'),
+    env.ProgramFiles && path.join(env.ProgramFiles, 'GitHub CLI', 'gh.exe'),
+    env['ProgramFiles(x86)'] && path.join(env['ProgramFiles(x86)'], 'GitHub CLI', 'gh.exe'),
+  ].filter(Boolean);
+  for (const c of cands) { try { if (fs.existsSync(c)) return c; } catch {} }
+  return 'gh';
+}
+function gh(args) {
+  return new Promise((resolve, reject) => {
+    execFile(ghPath(), args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 30000 }, (err, out, errOut) => {
+      if (err) reject(new Error((errOut || err.message || '').trim().split('\n')[0]));
+      else resolve(out);
+    });
+  });
+}
+
+// ---------- GitHub token: read once from gh, keep it encrypted with Windows DPAPI ----------
+let token = '', signIn = '';
+const tokenFile = () => path.join(app.getPath('userData'), 'gh-token.bin');
+async function getToken(force) {
+  if (token && !force) return token;
+  if (!force) {
+    try {
+      if (await encryptionOK()) { const b = fs.readFileSync(tokenFile()); token = String(safeStorage.decryptStringAsync ? (await safeStorage.decryptStringAsync(b)).result : safeStorage.decryptString(b)).trim(); signIn = signIn || 'saved sign-in'; }
+    } catch { token = ''; }
+    if (token) return token;
+  }
+  try { token = (await gh(['auth', 'token', '-h', 'github.com'])).trim(); signIn = 'GitHub CLI'; }
+  catch (e) { token = ''; throw new Error(/ENOENT/.test(String(e.message)) ? 'Not signed in to GitHub: paste a token in Options > GitHub sign-in.' : String(e.message || e)); }
+  if (token && await encryptionOK()) {
+    try { fs.mkdirSync(path.dirname(tokenFile()), { recursive: true }); fs.writeFileSync(tokenFile(), safeStorage.encryptStringAsync ? await safeStorage.encryptStringAsync(token) : safeStorage.encryptString(token)); } catch {}
+  }
+  return token;
+}
+// Electron 45 deprecates the synchronous check; use the async one where it exists
+async function encryptionOK() { try { return safeStorage.isAsyncEncryptionAvailable ? await safeStorage.isAsyncEncryptionAvailable() : safeStorage.isEncryptionAvailable(); } catch { return false; } }
+const etags = {}, cache = {};
+async function api(urlPath, { raw = false, method = 'GET', body } = {}) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const t = await getToken(attempt > 0);
+    const url = 'https://api.github.com/' + urlPath;
+    const headers = { Authorization: 'Bearer ' + t, 'User-Agent': 'fleet-bridge-status', 'X-GitHub-Api-Version': '2022-11-28',
+      Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json' };
+    if (method === 'GET' && etags[url + raw]) headers['If-None-Match'] = etags[url + raw];
+    if (body) headers['Content-Type'] = 'application/json';
+    // a request that never answers must not hold up the feed: give up after 15 s
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+    let r;
+    try { r = await net.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', signal: ctl.signal }); }
+    catch (e) { throw new Error(ctl.signal.aborted ? 'GitHub did not answer within 15 s' : String(e.message || e)); }
+    finally { clearTimeout(timer); }
+    if (r.status === 401 && attempt === 0) { token = ''; try { fs.unlinkSync(tokenFile()); } catch {} continue; }
+    if (r.status === 304) return cache[url + raw];
+    if (!r.ok) throw new Error('GitHub answered ' + r.status + ' for ' + urlPath.split('?')[0]);
+    const out = raw ? await r.text() : await r.json();
+    if (method === 'GET') { const e = r.headers.get('etag'); if (e) { etags[url + raw] = e; cache[url + raw] = out; } }
+    return out;
+  }
+  throw new Error('GitHub sign-in was refused.');
+}
+
+// ---------- Google Drive feed (a folder Drive for desktop syncs to this PC) ----------
+// Projects that cannot reach GitHub post <id>.json into the Drive folder "Fleet status".
+// Drive keeps duplicates side by side ("woodgrid (1).json"), so the newest `updated` per id wins
+// and the older copies are deleted locally (Drive moves them to its trash).
+function driveDir() {
+  if (settings.driveFolder) return fs.existsSync(settings.driveFolder) ? settings.driveFolder : '';
+  const cands = [];
+  if (process.platform === 'win32') for (const L of 'GHIJKLMNOPQRSTUVWXYZDEF') cands.push(`${L}:\\My Drive\\Fleet status`, `${L}:\\Meine Ablage\\Fleet status`);
+  const home = require('os').homedir();
+  cands.push(path.join(home, 'My Drive', 'Fleet status'), path.join(home, 'Google Drive', 'My Drive', 'Fleet status'));
+  for (const c of cands) { try { if (fs.statSync(c).isDirectory()) return c; } catch {} }
+  // A folder shared from another Google account and added as a shortcut syncs as "Fleet status.lnk";
+  // its files live under <drive>:\.shortcut-targets-by-id\<folder id>\Fleet status.
+  if (process.platform === 'win32') for (const L of 'GHIJKLMNOPQRSTUVWXYZDEF') {
+    const root = `${L}:\\.shortcut-targets-by-id`;
+    let ids = []; try { ids = fs.readdirSync(root); } catch { continue; }
+    for (const id of ids) { const c = path.join(root, id, 'Fleet status'); try { if (fs.statSync(c).isDirectory()) return c; } catch {} }
+  }
+  return '';
+}
+const stamp = d => { const t = Date.parse(d && d.updated); return isNaN(t) ? 0 : t; };
+function driveDocs() {
+  const dir = driveDir();
+  if (!dir) return { dir: '', docs: [] };
+  const best = {}, all = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!/\.json$/i.test(name) || /\.reply(\s*\(\d+\))?\.json$/i.test(name)) continue;
+    const full = path.join(dir, name);
+    let d; try { d = JSON.parse(fs.readFileSync(full, 'utf8')); } catch { continue; }
+    if (!d || typeof d !== 'object') continue;
+    const id = String(d.id || name.replace(/\s*\(\d+\)\s*\.json$/i, '').replace(/\.json$/i, ''));
+    const doc = { ...d, id, _drive: full, _source: 'drive' };
+    all.push(doc);
+    if (!best[id] || stamp(doc) > stamp(best[id])) best[id] = doc;
+  }
+  // Older copies are deleted, except in a folder shared from another account (a shortcut target), where deleting
+  // would remove the file for its owner too: there they are only ignored.
+  const shared = /[\\/]\.shortcut-targets-by-id[\\/]/.test(dir);
+  if (!shared) for (const d of all) if (best[d.id] !== d && stamp(d) <= stamp(best[d.id])) { try { fs.unlinkSync(d._drive); } catch {} }
+  return { dir, docs: Object.values(best) };
+}
+
+async function githubDocs() {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) throw new Error('No status repo set. Add one in Options (owner/name), or post through the Drive folder.');
+  const list = (await api(`repos/${settings.repo}/contents/status?ref=main`)).filter(f => f.name.endsWith('.json')).map(f => ({ name: f.name, sha: f.sha }));
+  const next = {};
+  const docs = [];
+  for (const f of list) {
+    next[f.name] = f.sha;
+    const old = ghCache.find(p => p._file === f.name);
+    if (old && shas[f.name] === f.sha) { docs.push(old); continue; }
+    try {
+      const raw = await api(`repos/${settings.repo}/contents/status/${encodeURIComponent(f.name)}?ref=main`, { raw: true });
+      const d = JSON.parse(raw);
+      if (d && typeof d === 'object') docs.push({ ...d, id: d.id || f.name.replace(/\.json$/, ''), _file: f.name, _source: 'github' });
+    } catch (e) { if (old) docs.push(old); }
+  }
+  shas = next;
+  ghCache = docs;
+  return docs;
+}
+let ghCache = [];
+
+let pollP = null;
+function poll() {
+  if (pollP) return pollP;   // a poll is still waiting on the network: share it instead of starting another
+  polling = true;
+  pollP = pollOnce().finally(() => { polling = false; pollP = null; });
+  return pollP;
+}
+async function pollOnce() {
+  let gh = null, ghErr = '', dr = { dir: '', docs: [] }, drErr = '';
+  try { gh = await githubDocs(); } catch (e) {
+    const msg = String(e.message || e);
+    ghErr = /ENOENT|not recognized|not found/i.test(msg) && !/HTTP/.test(msg)
+      ? 'GitHub sign-in not found on this PC (GitHub CLI missing).' : /auth login|not logged/i.test(msg) ? 'Not signed in to GitHub on this PC.' : 'Cannot reach the status repo: ' + msg;
+  }
+  try { dr = driveDocs(); } catch (e) { drErr = 'Cannot read the Drive folder: ' + String(e.message || e); }
+  const merged = {};
+  for (const d of [...(gh || ghCache), ...dr.docs]) if (!merged[d.id] || stamp(d) > stamp(merged[d.id])) {
+    // keep the GitHub file name so "Remove from fleet" can still delete it there
+    const prev = merged[d.id];
+    merged[d.id] = { ...d, _file: d._file || (prev && prev._file), _drive: d._drive || (prev && prev._drive) };
+  } else if (merged[d.id]) { merged[d.id]._file = merged[d.id]._file || d._file; merged[d.id]._drive = merged[d.id]._drive || d._drive; }
+  projects = Object.values(merged);
+  const ok = !!gh || !!dr.dir;
+  feed = { ok, at: ok ? Date.now() : feed.at, error: ok ? '' : (ghErr || drErr || 'No status source found.'),
+    warn: ok && !gh && ghErr ? ghErr : '',
+    sources: { github: gh ? 'ok' : ghErr, drive: dr.dir ? dr.dir : (drErr || 'Drive folder "Fleet status" not found on this PC') } };
+  recordHistory(); prune();
+  if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); checkForUpdate().catch(() => {}); }
+  sendStatus();
+}
+function restartPolling() {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(poll, Math.max(10, Number(settings.pollSeconds) || 20) * 1000);
+}
+
+// ---------- status out to UI, tray, notifications ----------
+const isWaiting = p => !!(p.waiting && String(p.waiting).trim());
+const isSnoozed = (p, now = Date.now()) => { const z = snoozed[p.id]; return !!(z && z.text === String(p.waiting) && z.until > now); };
+const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+function inQuiet(d = new Date()) {
+  if (!settings.quietOn || !isClock(settings.quietFrom) || !isClock(settings.quietTo)) return false;
+  const n = d.getHours() * 60 + d.getMinutes(), a = mins(settings.quietFrom), b = mins(settings.quietTo);
+  return a <= b ? n >= a && n < b : n >= a || n < b;   // 21:00-06:00 runs past midnight
+}
+const chatOf = p => (typeof p.chat === 'string' && /^https:\/\/claude\.ai\//.test(p.chat) ? p.chat : '');
+function notify(title, body, p) {
+  if (!settings.notifications || !Notification.isSupported()) return;
+  // silent when the app plays its own sound (one sound, not two) or during quiet hours
+  const n = new Notification({ title, body: String(body || '').slice(0, 250), icon: icon('icon.png'), silent: (settings.sound && settings.volume > 0) || inQuiet() });
+  notes.add(n);
+  const done = () => notes.delete(n);
+  // a click on a "waiting" alert goes straight to that chat (in the Claude app when it is there); others show Fleet
+  const url = p && isWaiting(p) ? chatOf(p) : '';
+  n.on('click', () => { done(); if (url) openChat(url); else showMain(); });
+  n.on('close', done); n.on('failed', done);
+  n.show();
+}
+// ---------- out of Claude usage ("warp core offline") ----------
+// Fleet cannot read Claude usage. It learns of it three ways: a report says so (usage: "out", usage_resets: time),
+// you set it with the reset time Claude showed you, or every running project goes quiet at once and Fleet asks.
+function powerState(now) {
+  const rep = projects.find(p => p.usage === 'out' && Date.parse(p.usage_resets) > now);
+  if (rep && (!power || power.source !== 'manual')) { const until = Date.parse(rep.usage_resets); if (!power || power.until !== until) { power = { until, since: now, source: 'report' }; saveSettings(); } }
+  if (power && now >= power.until) {
+    power = null; saveSettings();
+    notify('⚡ Warp power restored', 'Claude usage is back. Your projects can pick up where they stopped.');
+    if (settings.sound && settings.volume > 0 && !inQuiet()) chime('hail');
+  }
+  // every running project went quiet within the same 20 minutes: probably the usage limit
+  let hint = null;
+  if (!power) {
+    // projects still running in the last 6 hours; one waiting on you is quiet because of you, not the usage limit
+    const live = projects.filter(p => p.done !== true && Date.parse(p.updated) && now - Date.parse(p.updated) < 6 * 36e5);
+    if (live.some(isWaiting)) return null;
+    const quiet = live.filter(p => now - Date.parse(p.updated) > Number(settings.staleMinutes || 45) * 60000);
+    if (live.length >= 2 && quiet.length === live.length) {
+      const t = live.map(p => Date.parse(p.updated)), last = Math.max(...t);
+      if (last - Math.min(...t) <= 20 * 60000 && String(last) !== powerHintSeen) hint = { since: last };
+    }
+  }
+  return hint;
+}
+function sendStatus(force) {
+  const now = Date.now();
+  const powerHint = powerState(now);
+  for (const id of Object.keys(snoozed)) if (snoozed[id].until <= now) delete snoozed[id];
+  const payload = { projects, feed, settings, dismissed, acked, snoozed, replies, history, update, power, powerHint, justUpdated, build: BUILD };
+  // Only send when something changed: a redraw throws away focus and any click that is half-way through.
+  const sig = JSON.stringify({ ...payload, feed: { ...feed, at: feed.ok ? 0 : feed.at } });   // the poll time alone is not a change
+  if (win && !win.isDestroyed() && (force || sig !== lastSent)) { lastSent = sig; win.webContents.send('status', payload); }
+
+  const w = projects.filter(p => isWaiting(p) && acked[p.id] !== String(p.waiting) && !isSnoozed(p, now));
+  if (tray && trayState !== String(w.length)) {   // only touch the icons when the count changes
+    trayState = String(w.length);
+    tray.setImage(icon(w.length ? 'tray-alert.png' : 'tray.png'));
+    if (win && !win.isDestroyed()) win.setOverlayIcon(w.length ? icon('tray-alert.png') : null, w.length ? w.length + ' waiting' : '');
+  }
+  if (tray) {
+    tray.setToolTip(('Fleet bridge status — ' + (w.length ? w.length + ' waiting on you: ' + w.map(p => p.name || p.id).join(', ') : feed.ok ? 'all systems nominal' : 'link down')).slice(0, 127));
+  }
+  const key = p => p.id + '\u0000' + String(p.waiting);   // a changed request counts as a new one
+  const fresh = seenWaiting ? w.filter(p => !seenWaiting.includes(key(p))) : [];
+  for (const p of fresh) notify('⏸ Waiting on you: ' + (p.name || p.id), p.waiting, p);
+  // Sound: once when something new starts waiting (or a snooze runs out), then every remindMinutes until it is
+  // answered, X'd or snoozed. Quiet hours keep it silent; the notification and the red console still show.
+  const ours = settings.sound && settings.volume > 0 && !inQuiet();
+  const remind = Number(settings.remindMinutes) * 60000;
+  if (ours && (fresh.length || (w.length && remind > 0 && now - lastChime >= remind))) chime();
+  if (!w.length) lastChime = 0;
+  // Phone: once an alert has been open pushAfterMinutes, send it to the phone (once per request).
+  const keys = new Set(w.map(key));
+  for (const k of Object.keys(firstSeen)) if (!keys.has(k)) { delete firstSeen[k]; delete pushed[k]; }
+  for (const p of w) {
+    const k = key(p); firstSeen[k] = firstSeen[k] || now;
+    if (settings.pushTopic && !pushed[k] && now - firstSeen[k] >= Math.max(1, Number(settings.pushAfterMinutes) || 10) * 60000) { pushed[k] = true; pushToPhone(p).catch(() => { pushed[k] = false; }); }
+  }
+  // Finished work: an optional, softer sound and a notification.
+  const doneIds = projects.filter(p => p.done === true).map(p => p.id);
+  if (seenDone && settings.doneChime) for (const p of projects.filter(p => p.done === true && !seenDone.includes(p.id))) {
+    notify('✓ Finished: ' + (p.name || p.id), p.step || p.live || 'Mission complete.', p);
+    if (settings.sound && settings.volume > 0 && !inQuiet()) chime('sensor', Math.round(settings.volume * .6));
+  }
+  if (feed.ok) { seenWaiting = w.map(key); seenDone = doneIds; }
+}
+const ICONS = {};
+const icon = f => ICONS[f] || (ICONS[f] = nativeImage.createFromPath(path.join(__dirname, 'build', f)));
+function chime(name, volume) {
+  if (!name) lastChime = Date.now();
+  if (!win || win.isDestroyed()) createMain(true);   // the hidden window plays it; nothing pops up
+  const send = () => win.webContents.send('chime', { name: name || settings.soundName, volume: volume == null ? settings.volume : volume });
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send); else send();
+}
+
+// ---------- Open chat: in the Claude desktop app when it is installed ----------
+// Claude Desktop answers claude:// links: claude://claude.ai/chat/<id> opens that chat, claude://claude.ai/project/<id>
+// that project. Other claude.ai pages (a Claude Code session) are handed over the same way; the app opens what it can.
+// The check runs on every click (it takes a few ms) so a Claude app installed or started after Fleet is found; only a
+// yes is remembered, for 10 minutes. Windows is asked who answers claude:// links (this also finds the Store/MSIX
+// install, which the registry keys alone miss); failing that, a running claude.exe counts.
+let claudeSeen = 0, claudeHow = '';
+const regHas = key => new Promise(res => execFile('reg', ['query', key], { windowsHide: true, timeout: 4000 }, (err, out) => res(!err && /claude/i.test(out))));
+const claudeRunning = () => new Promise(res => execFile('tasklist', ['/FI', 'IMAGENAME eq claude.exe', '/NH', '/FO', 'CSV'], { windowsHide: true, timeout: 4000 }, (err, out) => res(!err && /"claude\.exe"/i.test(out))));
+async function hasClaudeApp() {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return false;
+  if (Date.now() - claudeSeen < 10 * 60000) return true;
+  let how = '';
+  try { const n = app.getApplicationNameForProtocol('claude://'); if (n) how = n; } catch {}
+  if (!how && process.platform === 'win32') {
+    if (await regHas('HKCU\\Software\\Classes\\claude\\shell\\open\\command') || await regHas('HKCR\\claude\\shell\\open\\command')) how = 'Claude';
+    else if (await claudeRunning()) how = 'Claude (running)';
+  }
+  claudeHow = how; if (how) claudeSeen = Date.now();
+  return !!how;
+}
+const appLink = url => url.replace(/^https:\/\/claude\.ai\//, 'claude://claude.ai/');
+async function openChat(url) {
+  if (settings.openChatIn !== 'browser' && await hasClaudeApp()) { try { await shell.openExternal(appLink(url)); return; } catch {} }
+  shell.openExternal(url);
+}
+
+// ---------- phone alerts through ntfy (optional) ----------
+// The topic name is the only key to the feed, so it should be long and random. Without pushDetail the phone gets
+// only the project name: the request text and the chat link stay on this PC.
+async function pushToPhone(p) {
+  const server = /^https:\/\/[^/\s]+$/.test(String(settings.pushServer)) ? settings.pushServer : DEFAULTS.pushServer;
+  const headers = { Title: ('Fleet: ' + (p.name || p.id) + ' is waiting on you').replace(/[^\x20-\x7e]/g, ''), Priority: 'high', Tags: 'pause_button' };
+  if (settings.pushDetail && chatOf(p)) headers.Click = chatOf(p);
+  const body = settings.pushDetail ? String(p.waiting).slice(0, 500) : 'Open Fleet or the chat to answer.';
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await net.fetch(server + '/' + encodeURIComponent(settings.pushTopic), { method: 'POST', headers, body, signal: ctl.signal });
+    if (!r.ok) throw new Error('ntfy answered ' + r.status);
+  } finally { clearTimeout(t); }
+}
+
+// ---------- updates: the newest installer from the repo's GitHub releases ----------
+const newer = (a, b) => { const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+// The app is open source: installers are released from the public repo (APP_REPO) and need no sign-in. Until that
+// repo has a release, the private status repo's releases are used, with the sign-in.
+const APP_REPO = 'SafetyDav3/fleet-bridge';
+async function latestRelease() {
+  try {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+    const r = await net.fetch(`https://api.github.com/repos/${APP_REPO}/releases/latest`, { headers: { 'User-Agent': 'fleet-bridge-status', Accept: 'application/vnd.github+json' }, cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer));
+    if (r.ok) { const rel = await r.json(); if (rel && rel.tag_name) return { ...rel, pub: true }; }
+  } catch {}
+  return api(`repos/${settings.repo}/releases/latest`);
+}
+async function checkForUpdate() {
+  const rel = await latestRelease();
+  const asset = (rel.assets || []).find(a => /Setup.*\.exe$/i.test(a.name));
+  if (!asset || !newer(rel.tag_name, app.getVersion())) { if (update && update.state !== 'downloading') update = null; return; }
+  if (update && update.version === rel.tag_name.replace(/^v/, '') && update.state !== 'error') return;
+  update = { state: 'ready', version: rel.tag_name.replace(/^v/, ''), notes: String(rel.body || '').split('\n')[0].replace(/\s+/g, ' ').trim().slice(0, 160),
+    tag: rel.tag_name, asset: asset.name, assetId: asset.id, size: asset.size, digest: asset.digest || '', url: rel.pub ? asset.browser_download_url : '' };
+  sendStatus();
+}
+// Download a release file from the private repo with the GitHub sign-in Fleet already holds. GitHub answers with a
+// redirect to a signed storage link; that link is fetched without the sign-in (it must not travel to another host).
+// Electron's own network stack is used, so the PC's proxy settings apply. No GitHub CLI needed.
+function fetchTo(url, headers, file, hops = 0) {
+  return new Promise((resolve, reject) => {
+    if (hops > 5) return reject(new Error('too many redirects'));
+    const req = net.request({ url, redirect: 'manual' });
+    let moved = false;   // after a redirect this request is aborted; its abort must not fail the download
+    for (const [k, v] of Object.entries(headers)) req.setHeader(k, v);
+    const timer = setTimeout(() => { req.abort(); reject(new Error('the download stalled')); }, 10 * 60000);
+    req.on('redirect', (_status, _method, next) => { moved = true; clearTimeout(timer); req.abort(); fetchTo(next, { 'User-Agent': 'fleet-bridge-status' }, file, hops + 1).then(resolve, reject); });
+    req.on('response', res => {
+      if (res.statusCode !== 200) { clearTimeout(timer); return reject(new Error('GitHub answered ' + res.statusCode)); }
+      const out = fs.createWriteStream(file);
+      res.on('data', d => out.write(d));
+      res.on('end', () => out.end(() => { clearTimeout(timer); resolve(); }));
+      res.on('error', e => { clearTimeout(timer); out.destroy(); reject(e); });
+    });
+    req.on('error', e => { if (moved) return; clearTimeout(timer); reject(e); });
+    req.end();
+  });
+}
+async function downloadAsset(id, file, url) {
+  if (url && /^https:\/\/github\.com\//.test(url)) return fetchTo(url, { 'User-Agent': 'fleet-bridge-status' }, file);   // public release: no sign-in
+  const t = await getToken();
+  await fetchTo(`https://api.github.com/repos/${settings.repo}/releases/assets/${id}`,
+    { Authorization: 'Bearer ' + t, Accept: 'application/octet-stream', 'User-Agent': 'fleet-bridge-status', 'X-GitHub-Api-Version': '2022-11-28' }, file);
+}
+async function installUpdate() {
+  if (!update || update.state === 'downloading') return;
+  const u = update; u.state = 'downloading'; sendStatus();
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-update-'));
+    const file = path.join(dir, u.asset);
+    await downloadAsset(u.assetId, file, u.url);
+    const buf = fs.readFileSync(file);
+    if (buf.length < 1e6 || buf.slice(0, 2).toString() !== 'MZ') throw new Error('the download is not an installer');
+    if (u.digest && /^sha256:/.test(u.digest) && 'sha256:' + crypto.createHash('sha256').update(buf).digest('hex') !== u.digest) throw new Error('the download does not match the release');
+    spawn(file, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    quitting = true; setTimeout(() => app.quit(), 500);   // the installer replaces this copy and starts the new one
+  } catch (e) { u.state = 'error'; u.error = String(e.message || e).slice(0, 160); sendStatus(); }
+}
+
+// ---------- windows ----------
+function createMain(hidden) {
+  trayState = '';   // a new window needs its taskbar badge set again
+  // reopen where it was, if that spot is still on a connected screen
+  const b = bounds && screen.getAllDisplays().some(d => { const a = d.workArea; return bounds.x < a.x + a.width - 80 && bounds.x + bounds.width > a.x + 80 && bounds.y >= a.y - 20 && bounds.y < a.y + a.height - 80; }) ? bounds : null;
+  win = new BrowserWindow({
+    width: b ? b.width : 1280, height: b ? b.height : 860, ...(b ? { x: b.x, y: b.y } : {}), minWidth: 420, minHeight: 360, show: !hidden,
+    backgroundColor: '#05060c', title: 'Fleet bridge status', icon: icon('icon.png'),
+    autoHideMenuBar: true, alwaysOnTop: !!settings.alwaysOnTop,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.removeMenu();
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('did-finish-load', () => sendStatus(true));
+  if (b && b.maximized) win.maximize();
+  let bt = null;
+  const keep = () => { clearTimeout(bt); bt = setTimeout(() => { if (!win || win.isDestroyed() || win.isMinimized()) return; bounds = { ...(win.isMaximized() ? (bounds || win.getNormalBounds()) : win.getBounds()), maximized: win.isMaximized() }; saveSettings(); }, 800); };
+  win.on('resize', keep); win.on('move', keep);
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // X hides Fleet to the tray (it keeps watching); Quit is on the tray icon's menu
+  win.on('close', e => {
+    if (quitting) return;
+    e.preventDefault(); win.hide();
+    if (!settings.trayTipShown) { settings.trayTipShown = true; saveSettings(); notify('Fleet is still on watch', 'It is in the hidden icons by the clock. Quit from its menu there.'); }
+  });
+  win.on('closed', () => { win = null; });
+}
+function showMain() {
+  if (!win) createMain(false);
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+function openOptions() {
+  if (optWin) { optWin.show(); optWin.focus(); return; }
+  optWin = new BrowserWindow({
+    width: 540, height: 820, resizable: true, minimizable: false, maximizable: false,
+    parent: win && win.isVisible() ? win : undefined, backgroundColor: '#05060c', title: 'Fleet status options', icon: icon('icon.png'),
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  optWin.removeMenu();
+  optWin.loadFile(path.join(__dirname, 'renderer', 'options.html'));
+  optWin.on('closed', () => { optWin = null; });
+}
+function buildTray() {
+  tray = new Tray(icon('tray.png'));
+  tray.setToolTip('Fleet bridge status');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Show Fleet status', click: showMain },
+    { label: 'Refresh now', click: poll },
+    { label: 'Options…', click: openOptions },
+    { type: 'separator' },
+    { label: 'Quit Fleet status', click: () => { quitting = true; app.quit(); } },
+  ]));
+  tray.on('click', () => (win && win.isVisible() && win.isFocused() ? win.hide() : showMain()));
+}
+
+// ---------- IPC ----------
+ipcMain.handle('get-settings', () => ({ settings, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
+ipcMain.handle('set-settings', (_e, s) => {
+  const clean = {};
+  for (const k of Object.keys(DEFAULTS)) if (k in s) clean[k] = typeof DEFAULTS[k] === 'number' ? (ZERO_OK.includes(k) && Number.isFinite(Number(s[k])) && String(s[k]).trim() !== '' ? Number(s[k]) : Number(s[k]) || DEFAULTS[k]) : typeof DEFAULTS[k] === 'boolean' ? !!s[k] : String(s[k]).trim() || DEFAULTS[k];
+  if (!['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(clean.theme)) delete clean.theme;
+  if (!['consoles', 'tiles', 'list'].includes(clean.view)) delete clean.view;
+  if (!SOUNDS.includes(clean.soundName)) delete clean.soundName;
+  if ('openChatIn' in clean && !['app', 'browser'].includes(clean.openChatIn)) delete clean.openChatIn;
+  if ('volume' in clean) clean.volume = Math.max(0, Math.min(100, Math.round(clean.volume)));
+  if ('remindMinutes' in clean) clean.remindMinutes = Math.max(0, Math.min(240, Math.round(clean.remindMinutes)));
+  if ('pushAfterMinutes' in clean) clean.pushAfterMinutes = Math.max(1, Math.min(240, Math.round(clean.pushAfterMinutes)));
+  for (const k of ['quietFrom', 'quietTo']) if (k in clean && !isClock(clean[k])) delete clean[k];
+  if ('pushTopic' in clean && clean.pushTopic && !/^[A-Za-z0-9_-]{6,64}$/.test(clean.pushTopic)) delete clean.pushTopic;
+  if ('pushServer' in clean && !/^https:\/\/[^/\s]+$/.test(clean.pushServer)) delete clean.pushServer;
+  settings = { ...settings, ...clean };
+  saveSettings(); applySettings(); poll();
+  return settings;
+});
+ipcMain.on('open-options', openOptions);
+ipcMain.on('ack', (_e, id, text) => { if (id) acked[String(id)] = String(text || ''); else for (const p of projects.filter(isWaiting)) acked[p.id] = String(p.waiting); saveSettings(); sendStatus(); });
+ipcMain.on('dismiss', (_e, id, updated) => { dismissed[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
+ipcMain.on('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismissed = {}; saveSettings(); sendStatus(); });
+ipcMain.on('set-view', (_e, patch) => {
+  if (patch && ['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(patch.theme)) settings.theme = patch.theme;
+  if (patch && ['consoles', 'tiles', 'list'].includes(patch.view)) settings.view = patch.view;
+  if (patch && typeof patch.motion === 'boolean') settings.motion = patch.motion;
+  saveSettings(); sendStatus();
+});
+ipcMain.handle('remove-project', async (_e, id) => {
+  const p = projects.find(x => x.id === id);
+  if (!p) return { ok: false, error: 'Not found.' };
+  try {
+    if (p._drive) { const dir = path.dirname(p._drive); for (const n of fs.readdirSync(dir)) { if (!/\.json$/i.test(n)) continue; try { const d = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); if (String(d.id || n.replace(/\s*\(\d+\)\s*\.json$/i, '').replace(/\.json$/i, '')) === id) fs.unlinkSync(path.join(dir, n)); } catch {} } }
+    if (p._file && shas[p._file]) await api(`repos/${settings.repo}/contents/status/${encodeURIComponent(p._file)}`, { method: 'DELETE', body: { message: `status: remove ${p._file} (from Fleet status app)`, sha: shas[p._file] } });
+    delete dismissed[id]; saveSettings(); await poll(); return { ok: true };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+// Refresh: check both feeds and for an update now, and say what came of it (the window shows it on the button).
+ipcMain.handle('refresh', async () => {
+  const before = new Map(projects.map(p => [p.id, String(p.updated)]));
+  lastUpdateCheck = 0;
+  await poll();
+  const changed = projects.filter(p => before.get(p.id) !== String(p.updated)).length;
+  return { ok: feed.ok, error: feed.error, changed, update: update && update.state === 'ready' ? update.version : '', at: Date.now() };
+});
+// ---------- a reply from you to a project's Claude, without leaving Fleet ----------
+// Saved as replies/<id>.json in the status repo (or <id>.reply.json in the Drive folder when GitHub will not take it).
+// A Claude that is working reads it at its next step; one that is waiting on you books check-ins and reads it then
+// (it says so with `listening` and `next_check`). For one that cannot (a plain chat), Fleet copies the text and opens
+// the chat so it can be pasted.
+function listening(p, now = Date.now()) { const t = Date.parse(p.next_check); return !!p.listening && !(t && t < now - 10 * 60000); }
+ipcMain.handle('send-reply', async (_e, id, text, how) => {
+  id = String(id || ''); text = String(text || '').trim().slice(0, 4000);
+  const p = projects.find(x => x.id === id);
+  if (!p || !/^[a-z0-9-]{1,60}$/.test(id)) return { ok: false, error: 'That project is not reporting.' };
+  if (!text) return { ok: false, error: 'Type a message first.' };
+  const rec = { id, text, at: new Date().toISOString(), from: 'Fleet' };
+  const out = { ok: true, saved: '', handed: '', at: rec.at };
+  if (how !== 'paste') {
+    try {
+      let sha; try { sha = (await api(`repos/${settings.repo}/contents/replies/${id}.json?ref=main`)).sha; } catch {}
+      await api(`repos/${settings.repo}/contents/replies/${id}.json`, { method: 'PUT', body: { message: `reply: ${id} (from Fleet)`, content: Buffer.from(JSON.stringify(rec, null, 2) + '\n').toString('base64'), branch: 'main', ...(sha ? { sha } : {}) } });
+      out.saved = 'github';
+    } catch (e) {
+      const dir = driveDir();
+      if (dir) { try { fs.writeFileSync(path.join(dir, id + '.reply.json'), JSON.stringify(rec, null, 2)); out.saved = 'drive'; } catch {} }
+      if (!out.saved) out.error = String(e.message || e);
+    }
+  }
+  const active = !isWaiting(p) && p.done !== true && Date.now() - (Date.parse(p.updated) || 0) < (Number(settings.staleMinutes) || 45) * 60000;
+  if (how === 'paste' || !out.saved || (!active && !listening(p))) {
+    const url = chatOf(p);
+    if (url) { clipboard.writeText(text); openChat(url); out.handed = 'chat'; }
+    else if (!out.saved) return { ok: false, error: 'Could not save it (' + (out.error || 'no GitHub or Drive') + ') and this project has no chat link.' };
+  }
+  (replies[id] = replies[id] || []).push({ text, at: rec.at, via: out.handed || out.saved });
+  replies[id] = replies[id].slice(-10);
+  saveSettings(); sendStatus();
+  return out;
+});
+ipcMain.on('open-chat', (_e, id) => { const p = projects.find(x => x.id === id), url = p && chatOf(p); if (url) openChat(url); });
+ipcMain.on('snooze', (_e, id, text, minutes) => {
+  const m = [15, 60].includes(Number(minutes)) ? Number(minutes) : 15;
+  snoozed[String(id)] = { text: String(text || ''), until: Date.now() + m * 60000 };
+  saveSettings(); sendStatus();
+});
+ipcMain.on('install-update', installUpdate);
+ipcMain.on('seen-updated', () => { justUpdated = null; sendStatus(); });
+ipcMain.on('set-mute', (_e, on) => { settings.sound = !on; saveSettings(); sendStatus(true); });
+ipcMain.on('set-power', (_e, until) => {
+  const t = Number(until), now = Date.now();
+  if (!until) power = null;
+  else if (t > now && t < now + 8 * 864e5) power = { until: t, since: now, source: 'manual' };
+  saveSettings(); sendStatus();
+});
+ipcMain.on('power-hint-no', (_e, since) => { powerHintSeen = String(since || ''); saveSettings(); sendStatus(); });
+// GitHub sign-in from Options: check the token can read the status repo, then keep it encrypted (Windows DPAPI).
+ipcMain.handle('set-token', async (_e, t) => {
+  t = String(t || '').trim();
+  if (!/^(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t)) return { ok: false, error: 'That does not look like a GitHub token.' };
+  const r = await net.fetch(`https://api.github.com/repos/${settings.repo}/contents/status?ref=main`, { headers: { Authorization: 'Bearer ' + t, 'User-Agent': 'fleet-bridge-status' } }).catch(e => ({ ok: false, status: String(e.message) }));
+  if (!r.ok) return { ok: false, error: 'GitHub refused it (' + r.status + '). It needs read access to ' + settings.repo + ' (and write access for Remove from fleet).' };
+  if (!(await encryptionOK())) return { ok: false, error: 'Windows could not encrypt it, so it was not saved.' };
+  fs.mkdirSync(path.dirname(tokenFile()), { recursive: true });
+  fs.writeFileSync(tokenFile(), safeStorage.encryptStringAsync ? await safeStorage.encryptStringAsync(t) : safeStorage.encryptString(t));
+  token = t; signIn = 'token from Options'; poll();
+  return { ok: true };
+});
+ipcMain.handle('chat-target', async () => { claudeSeen = 0; const ok = settings.openChatIn !== 'browser' && await hasClaudeApp(); return { app: ok, how: claudeHow, browser: settings.openChatIn === 'browser' }; });
+ipcMain.handle('sign-in-state', async () => { try { await getToken(); return { ok: true, how: signIn || 'signed in' }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('test-push', async () => { if (!settings.pushTopic) return { ok: false, error: 'Set a topic first.' };
+  try { await pushToPhone({ id: 'test', name: 'Fleet test', waiting: 'This is a test alert from Fleet.' }); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.on('hide', () => win && win.hide());
+ipcMain.on('quit', () => { quitting = true; app.quit(); });
+
+// ---------- app lifecycle ----------
+// Chromium won't play sound before a click on the page; this app often starts hidden in the tray, so allow it.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', showMain);
+  app.setAppUserModelId('com.safetydav3.fleetstatus');
+  app.whenReady().then(() => {
+    loadSettings();
+    if (settings.lastVersion && newer(app.getVersion(), settings.lastVersion)) justUpdated = { from: settings.lastVersion, to: app.getVersion() };
+    if (settings.lastVersion !== app.getVersion()) { settings.lastVersion = app.getVersion(); saveSettings(); }
+    const hidden = process.argv.includes('--hidden') || settings.startHidden;
+    buildTray();
+    createMain(hidden);
+    applySettings();
+    poll();
+  });
+  app.on('before-quit', () => { quitting = true; });
+  app.on('window-all-closed', e => { /* stay alive in the tray */ });
+}

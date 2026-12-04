@@ -1,0 +1,41 @@
+# On every push to main: run the tests on Windows. When package.json carries a version that has no release yet,
+# build the installer and publish it as a GitHub release. The app finds it there and offers "Update now".
+name: Test and release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['status/**', 'replies/**']   # status reports and replies don't need a build
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: release, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }   # the build number is the commit count
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Is this version released yet?
+        id: v
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "released=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.released != '1'
+        run: npm run dist
+      - if: steps.v.outputs.released != '1'
+        name: Publish the installer
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          # the first line of release notes is what Fleet shows on its Update now bar: take it from the README's Versions list
+          line=$(grep -m1 -F -- "- **$v**:" README.md | sed "s/^- \*\*$v\*\*: *//")
+          printf '%s\n\nBuilt from %s after the tests passed. Fleet offers it as Update now; or download the installer and double-click it.\n' "${line:-Fleet $v}" "$(git rev-parse --short HEAD)" > notes.txt
+          gh release create "v$v" dist/*Setup*.exe --title "Fleet bridge status $v" --notes-file notes.txt

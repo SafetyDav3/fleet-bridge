@@ -1,0 +1,140 @@
+// When does Fleet notify, sound, remind and push? Drives main.js with a stand-in for Electron and a fake clock.
+// Run: node test/alerts.test.js
+const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), assert = require('assert');
+
+const ROOT = path.join(__dirname, '..');
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-test-'));
+const opened = []; let protoApp = '';
+const waitOpen = async () => { for (let i = 0; i < 150 && !opened.length; i++) await new Promise(r => setTimeout(r, 100)); };
+const sent = [], notes = [], pushes = [], status = [];
+let ready;
+const webContents = { send: (ch, d) => { if (ch === 'chime') sent.push(d); if (ch === 'status') status.push(d); }, on() {}, once() {}, isLoading: () => false, setWindowOpenHandler() {} };
+const win = { isDestroyed: () => false, isVisible: () => false, isFocused: () => false, isMinimized: () => false, isMaximized: () => false, setAlwaysOnTop() {},
+  setOverlayIcon() {}, removeMenu() {}, loadFile() {}, on() {}, maximize() {}, getBounds: () => ({}), getNormalBounds: () => ({}), webContents };
+const electron = {
+  app: { getPath: () => userData, getVersion: () => '1.5.0', isPackaged: false, setLoginItemSettings() {}, commandLine: { appendSwitch() {} },
+    requestSingleInstanceLock: () => true, getApplicationNameForProtocol: () => protoApp, on() {}, setAppUserModelId() {}, whenReady: () => ({ then: f => (ready = f) }), quit() {} },
+  BrowserWindow: function () { return win; },
+  Tray: function () { return { setImage() {}, setToolTip() {}, setContextMenu() {}, on() {} }; },
+  Menu: { buildFromTemplate: () => ({}) },
+  Notification: Object.assign(function (o) { const h = {}; o.fire = ev => h[ev] && h[ev](); notes.push(o); return { on(ev, f) { h[ev] = f; }, show() {} }; }, { isSupported: () => true }),
+  ipcMain: { handle() {}, on() {} }, nativeImage: { createFromPath: () => ({}) }, shell: { openExternal: async u => { opened.push(u); } }, screen: { getAllDisplays: () => [] },
+  safeStorage: { isEncryptionAvailable: () => false },
+  net: { fetch: async (url, o) => { if (/ntfy/.test(url)) { pushes.push({ url, ...o }); return { ok: true }; } throw new Error('offline'); } },
+};
+const load = Module._load;
+Module._load = (r, ...a) => (r === 'electron' ? electron : load(r, ...a));
+const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') +
+  '\nmodule.exports = { sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
+const m = new Module(path.join(ROOT, 'main.js'));
+m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
+const M = m.exports;
+ready();
+
+let t = Date.parse('2026-12-04T15:00:00'); Date.now = () => t;
+const S = M.settings();
+let passed = 0;
+const step = (label, projects, adv, want) => {
+  t += adv || 0;
+  const a = sent.length, b = notes.length, c = pushes.length;
+  M.set(projects, { ok: true, at: t }); M.sendStatus();
+  const got = { sound: sent.length - a, notify: notes.length - b, push: pushes.length - c };
+  for (const k of Object.keys(want)) assert.strictEqual(got[k], want[k], `${label}: ${k} was ${got[k]}, expected ${want[k]}`);
+  passed++;
+};
+const W = txt => [{ id: 'woodgrid', name: 'Woodgrid', waiting: txt, updated: new Date(t).toISOString() }];
+
+step('first poll, nothing waiting', [], 0, { sound: 0, notify: 0 });
+step('a project starts waiting', W('Approve the release'), 0, { sound: 1, notify: 1 });
+assert.strictEqual(notes[notes.length - 1].silent, true, 'the notification is silent while Fleet plays its own sound');
+step('next poll, same request', W('Approve the release'), 20000, { sound: 0, notify: 0 });
+step('9 minutes later', W('Approve the release'), 9 * 60000, { sound: 0 });
+step('10 minutes after the first sound', W('Approve the release'), 61000, { sound: 1, notify: 0 });
+step('the request changes', W('Pick a colour'), 20000, { sound: 1, notify: 1 });
+M.ack('woodgrid', 'Pick a colour');
+step('alert closed with X, 30 minutes later', W('Pick a colour'), 30 * 60000, { sound: 0, notify: 0 });
+step('answered', [], 20000, { sound: 0 });
+
+// snooze: silent while it lasts, then back as a new alert
+step('new request', W('Check the drawing'), 20000, { sound: 1, notify: 1 });
+M.snooze('woodgrid', 'Check the drawing', t + 15 * 60000);
+step('snoozed, 11 minutes later', W('Check the drawing'), 11 * 60000, { sound: 0, notify: 0 });
+step('snooze over', W('Check the drawing'), 5 * 60000, { sound: 1, notify: 1 });
+
+// quiet hours: notification yes, sound no
+S.quietOn = true; S.quietFrom = '21:00'; S.quietTo = '06:00';
+assert.strictEqual(M.inQuiet(new Date('2026-12-04T22:30:00')), true, '22:30 is inside 21:00-06:00');
+assert.strictEqual(M.inQuiet(new Date('2026-12-05T05:59:00')), true, '05:59 is inside 21:00-06:00');
+assert.strictEqual(M.inQuiet(new Date('2026-12-05T06:00:00')), false, '06:00 is outside 21:00-06:00');
+S.quietFrom = '00:00'; S.quietTo = '23:59';
+step('quiet hours, new request', W('Night question'), 20000, { sound: 0, notify: 1 });
+S.quietOn = false;
+
+// phone: after pushAfterMinutes, once per request, name only unless pushDetail
+S.pushTopic = 'fleet-test-topic-123'; S.pushAfterMinutes = 10;
+step('phone: new request', W('Need the steel price'), 20000, { push: 0 });
+step('phone: 9 minutes in', W('Need the steel price'), 9 * 60000, { push: 0 });
+step('phone: 10 minutes in', W('Need the steel price'), 61000, { push: 1 });
+assert.ok(!/steel/.test(pushes[pushes.length - 1].body), 'without pushDetail the request text stays on the PC');
+step('phone: later, same request', W('Need the steel price'), 20 * 60000, { push: 0 });
+S.pushTopic = '';
+
+// finished work: off by default, then a softer sound and a notification
+const D = done => [{ id: 'gusset', name: 'Gusset', step: 'Live', done, updated: new Date(t).toISOString() }];
+step('working', D(false), 20000, { sound: 0, notify: 0 });
+step('finished, chime off', D(true), 20000, { sound: 0, notify: 0 });
+S.doneChime = true;
+step('working again', D(false), 20000, {});
+const last = D(true);
+step('finished, chime on', last, 20000, { sound: 1, notify: 1 });
+assert.strictEqual(sent[sent.length - 1].name, 'sensor', 'the finish sound is the soft one');
+
+// nothing changed: the window is not sent a new status
+const before = status.length;
+M.set(last, { ok: true, at: t + 1 }); M.sendStatus();
+assert.strictEqual(status.length, before, 'an unchanged status is not sent again, so the window does not redraw');
+
+// Out of usage: a report can say so; when the time passes, Fleet says power is back (notification + sound)
+S.doneChime = false; S.sound = true; S.volume = 50; S.notifications = true;
+const U = [{ id: 'woodgrid', name: 'Woodgrid', step: 'Paused', updated: new Date(t).toISOString(), usage: 'out', usage_resets: new Date(t + 2 * 36e5).toISOString() }];
+step('a report says usage ran out', U, 20000, { sound: 0, notify: 0 });
+assert.ok(M.power() && M.power().source === 'report', 'the report sets the power state');
+const U2 = [{ ...U[0], usage: '' }];
+step('two hours later, power is back', U2, 2 * 36e5, { sound: 1, notify: 1 });
+assert.ok(!M.power(), 'power state clears when the reset time passes');
+assert.ok(/restored/i.test(notes[notes.length - 1].title), 'the notification says warp power is restored');
+// every running project went quiet within 20 minutes of each other: Fleet asks
+const q = new Date(t).toISOString(), q2 = new Date(t - 10 * 60000).toISOString();
+M.set([{ id: 'a', updated: q }, { id: 'b', updated: q2 }], { ok: true, at: t });
+t += 50 * 60000;
+assert.ok(M.powerHint(), 'all consoles quiet at once: ask whether usage ran out');
+M.set([{ id: 'a', updated: q }, { id: 'b', updated: new Date(t - 5 * 60000).toISOString() }], { ok: true, at: t });
+assert.ok(!M.powerHint(), 'one console still reporting: no question');
+M.set([{ id: 'a', updated: q }, { id: 'b', updated: q2, waiting: 'Pick one' }], { ok: true, at: t });
+assert.ok(!M.powerHint(), 'a project waiting on you: quiet because of you, so no usage question');
+passed += 3;
+
+// Open chat: claude.ai links go to the Claude desktop app's claude:// form
+assert.strictEqual(M.appLink('https://claude.ai/chat/1b2c'), 'claude://claude.ai/chat/1b2c');
+assert.strictEqual(M.appLink('https://claude.ai/project/9f'), 'claude://claude.ai/project/9f');
+passed++;
+
+// a click on a "waiting" alert opens that chat: in the Claude app when Windows says it answers claude:// links,
+// in the browser when it does not; a click on any other alert just shows Fleet
+(async () => {
+  const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'win32' });
+  const chat = 'https://claude.ai/code/session_abc';
+  protoApp = 'Claude'; t += 11 * 60000;
+  M.set([{ id: 'n1', name: 'N', updated: new Date(t).toISOString(), waiting: 'Look at this', chat }], { ok: true, at: t }); M.sendStatus();
+  notes[notes.length - 1].fire('click'); await waitOpen();
+  assert.strictEqual(opened.pop(), 'claude://claude.ai/code/session_abc', 'Claude app found: the alert opens the chat there');
+  protoApp = ''; t += 11 * 60000;
+  M.set([{ id: 'n2', name: 'N2', updated: new Date(t).toISOString(), waiting: 'And this', chat }], { ok: true, at: t }); M.sendStatus();
+  notes[notes.length - 1].fire('click'); await waitOpen();
+  assert.strictEqual(opened.pop(), chat, 'no Claude app: the alert opens the chat in the browser');
+  Object.defineProperty(process, 'platform', plat);
+  passed++;
+  console.log('alerts: ' + passed + ' steps passed');
+  fs.rmSync(userData, { recursive: true, force: true });
+  process.exit(0);
+})();
