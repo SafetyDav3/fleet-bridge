@@ -98,6 +98,12 @@ runs as code) and checks the views, the project screens, the Reply box and Optio
 Every push to `main` runs the tests on Windows. When `version` in `package.json` has no release yet, the same job
 builds the installer and publishes release `v<version>`.
 
+## Versions
+
+The first line of a version's entry is what Fleet shows on its Update now bar.
+
+- **1.9.1**: First public release. Project screens with a Reply box back to Claude, two decks, alerts that open the chat in the Claude app, Warp core for when usage runs out, five themes including Supercar, full screen, phone push, quiet hours, and self-updates from this repo.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The bundled Antonio and JetBrains Mono fonts are under the SIL Open Font Licence
