@@ -50,7 +50,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .pl{border:0;border-radius:6px;padding:7px 8px;font:700 12px/1.15 Antonio,sans-serif;letter-spacing:1.2px;color:var(--bg);text-align:right;cursor:pointer;min-height:34px;text-transform:uppercase}
 .pl:hover,.pl:focus-visible{filter:brightness(1.25);outline:2px solid var(--ink);outline-offset:1px}
 .a{background:var(--or)}.b{background:var(--li)}.c{background:var(--sk)}.r{background:var(--rd);color:#fff}.g{background:var(--gn)}.y{background:#f3c55a}
-.main{padding:20px 8px 4px}
+.main{padding:20px 8px 4px;display:flex;flex-direction:column}.main>.body{flex:1}
 .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .sub{font-size:12px;color:var(--mut)}
 .ttl{font-size:clamp(20px,2vw,26px);font-weight:700;color:var(--or);line-height:1.1;text-wrap:balance}
@@ -69,8 +69,11 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .bl{animation:blink .9s steps(2,jump-none) infinite}  /* on/off like a panel light: two changes a cycle, not sixty */
 .crew{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
 /* the helper list keeps the card its size: it scrolls, sits at the bottom (the working ones), and finished ones fade off the top */
-.crewl{max-height:150px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ln) transparent;padding-right:4px}
-.crewl.fd{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 46px);mask-image:linear-gradient(to bottom,transparent 0,#000 46px)}
+.rt{display:flex;flex-direction:column}.crew{flex:1;align-items:stretch}.crew .radar,.crew>svg{align-self:start}
+/* the list fills whatever height the card already has (it never makes the card taller) and scrolls inside it */
+.crewl{position:relative;min-height:130px}
+.crewi{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ln) transparent;padding-right:4px}
+.crewi.fd{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 46px);mask-image:linear-gradient(to bottom,transparent 0,#000 46px)}
 .crew svg{width:96px;height:96px}
 .cr{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0;text-transform:none;letter-spacing:.4px}
 .cr i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--gn)}

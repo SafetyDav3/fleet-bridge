@@ -96,7 +96,7 @@ function card(p){
     (p.next?'<div class="nx">Next heading // '+esc(p.next)+'</div>':'')+
     '</div><div class="rt">'+
     '<div class="sub">Away team // '+esc(p.building||'current work')+'</div>'+
-    '<div class="crew"><div class="radar" aria-hidden="true">'+(ws.some(w=>w.state!=='done')?'<i class="sw"></i>':'')+'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#8fb8ff" stroke-opacity=".45"/><circle cx="50" cy="50" r="28" fill="none" stroke="#8fb8ff" stroke-opacity=".25"/>'+blips+'</svg></div><div class="crewl" data-crewl>'+crew+'</div></div>'+
+    '<div class="crew"><div class="radar" aria-hidden="true">'+(ws.some(w=>w.state!=='done')?'<i class="sw"></i>':'')+'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#8fb8ff" stroke-opacity=".45"/><circle cx="50" cy="50" r="28" fill="none" stroke="#8fb8ff" stroke-opacity=".25"/>'+blips+'</svg></div><div class="crewl"><div class="crewi" data-crewl>'+crew+'</div></div></div>'+
     '</div></div>'+
     '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+
     ft+
