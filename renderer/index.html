@@ -46,7 +46,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .wait .el,.wait .tb,.wait .eb,.wait .bb{background:var(--rd)}
 .side{display:flex;flex-direction:column;gap:5px}.side .fill{flex:1;min-height:40px;display:flex;align-items:flex-end;justify-content:flex-end}
 .body{display:grid;gap:4px 22px}
-@container (min-width:860px){.body{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.body .rt{border-left:1px solid var(--ln);padding-left:20px}.crew svg{width:120px;height:120px}.crew{grid-template-columns:120px minmax(0,1fr)}}
+@container (min-width:860px){.body{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.body .rt{border-left:1px solid var(--ln);padding-left:20px}.crew svg{width:120px;height:120px}.crew{grid-template-columns:auto minmax(0,1fr)}}
 .pl{border:0;border-radius:6px;padding:7px 8px;font:700 12px/1.15 Antonio,sans-serif;letter-spacing:1.2px;color:var(--bg);text-align:right;cursor:pointer;min-height:34px;text-transform:uppercase}
 .pl:hover,.pl:focus-visible{filter:brightness(1.25);outline:2px solid var(--ink);outline-offset:1px}
 .a{background:var(--or)}.b{background:var(--li)}.c{background:var(--sk)}.r{background:var(--rd);color:#fff}.g{background:var(--gn)}.y{background:#f3c55a}
@@ -67,7 +67,10 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .st .dn{color:var(--gn);border-color:rgba(126,224,138,.4)}
 .st .nw{color:var(--or);border-color:var(--or)}
 .bl{animation:blink .9s steps(2,jump-none) infinite}  /* on/off like a panel light: two changes a cycle, not sixty */
-.crew{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center}
+.crew{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+/* the helper list keeps the card its size: it scrolls, sits at the bottom (the working ones), and finished ones fade off the top */
+.crewl{max-height:150px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ln) transparent;padding-right:4px}
+.crewl.fd{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 46px);mask-image:linear-gradient(to bottom,transparent 0,#000 46px)}
 .crew svg{width:96px;height:96px}
 .cr{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0;text-transform:none;letter-spacing:.4px}
 .cr i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--gn)}
@@ -234,7 +237,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 @keyframes sweep{to{transform:rotate(360deg)}}
 @keyframes pulse{50%{filter:brightness(1.35)}}
 @keyframes glow{50%{box-shadow:0 0 0 3px rgba(255,91,79,.5),0 0 60px rgba(255,91,79,.6)}}
-@media(max-width:600px){.hd{grid-template-columns:40px 1fr}.hd .clk{grid-column:1/-1;border-radius:6px 20px 20px 6px}.con{grid-template-columns:70px minmax(0,1fr)}.crew{grid-template-columns:72px minmax(0,1fr)}.crew svg{width:72px;height:72px}}
+@media(max-width:600px){.hd{grid-template-columns:40px 1fr}.hd .clk{grid-column:1/-1;border-radius:6px 20px 20px 6px}.con{grid-template-columns:70px minmax(0,1fr)}.crew{grid-template-columns:auto minmax(0,1fr)}.crew svg{width:72px;height:72px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>

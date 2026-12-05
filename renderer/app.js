@@ -63,7 +63,8 @@ function card(p){
   const stages=(Array.isArray(p.stages)?p.stages:[]).map(s=>'<span class="'+(s.state==='done'?'dn':s.state==='now'?'nw bl':'')+'">'+esc(s.name)+'</span>').join('');
   const ws=Array.isArray(p.workers)?p.workers:[];
   const blips=ws.map((w,i)=>{const h=hash(w.name+i),a=(h%360)*Math.PI/180,r=14+(h%28);return '<circle cx="'+(50+r*Math.cos(a)).toFixed(1)+'" cy="'+(50+r*Math.sin(a)).toFixed(1)+'" r="4" fill="'+(w.state==='done'?'#5d6b62':'#7ee08a')+'"'+(w.state==='done'?'':' class="bl"')+'/>'}).join('');
-  const crew=ws.length?ws.map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">No away team deployed</div>';
+  // finished helpers first, working ones last: the list sits scrolled to the bottom, so the live ones show and the done ones fade off the top
+  const crew=ws.length?[...ws.filter(w=>w.state==='done'),...ws.filter(w=>w.state!=='done')].map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">No away team deployed</div>';
   const linkLbl=ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
   const upd=Date.parse(p.updated);
   let ft;
@@ -95,7 +96,7 @@ function card(p){
     (p.next?'<div class="nx">Next heading // '+esc(p.next)+'</div>':'')+
     '</div><div class="rt">'+
     '<div class="sub">Away team // '+esc(p.building||'current work')+'</div>'+
-    '<div class="crew"><div class="radar" aria-hidden="true">'+(ws.some(w=>w.state!=='done')?'<i class="sw"></i>':'')+'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#8fb8ff" stroke-opacity=".45"/><circle cx="50" cy="50" r="28" fill="none" stroke="#8fb8ff" stroke-opacity=".25"/>'+blips+'</svg></div><div>'+crew+'</div></div>'+
+    '<div class="crew"><div class="radar" aria-hidden="true">'+(ws.some(w=>w.state!=='done')?'<i class="sw"></i>':'')+'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#8fb8ff" stroke-opacity=".45"/><circle cx="50" cy="50" r="28" fill="none" stroke="#8fb8ff" stroke-opacity=".25"/>'+blips+'</svg></div><div class="crewl" data-crewl>'+crew+'</div></div>'+
     '</div></div>'+
     '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+
     ft+
@@ -209,6 +210,7 @@ function render(){
   hiddenBar();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
   $('ttl').textContent=theme==='supercar'?'Fleet // Cockpit':'Fleet // Bridge status';
+  $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
     const txt="Captain's log: "+(p.log||'No entries.');
     if(typed[p.id]===txt)L.textContent=txt;else{typed[p.id]=txt;let i=0;(function ty(){if(!L.isConnected)return;L.textContent=txt.slice(0,i)+(i<txt.length?'▌':'');if(i++<txt.length)setTimeout(ty,22)})()}});
@@ -316,6 +318,8 @@ $('pane').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(b.hasAttribute('data-punmark')){delete marked[id];window.fleet.markDone(id,null);render()}
   else if(b.hasAttribute('data-phide')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');window.history.replaceState(null,'',location.pathname);render()}});
 
+function crewFade(cl){cl.classList.toggle('fd',cl.scrollTop>2)}
+$('decks').addEventListener('scroll',e=>{if(e.target.matches&&e.target.matches('[data-crewl]'))crewFade(e.target)},true);
 function tick(){
   const n=new Date();$('clk').textContent=hm(n);$('sdt').textContent='Stardate '+stardate();
   // Ahead of the ETA: a countdown. Past it: LATE and by how much, and the line under it says why, so a stale
