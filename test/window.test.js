@@ -197,7 +197,7 @@ async function run() {
   // the waiting games: seven of them, each starts and runs; a new question pauses the game, Answer now goes to Reply
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 100));
   await js(`[...document.querySelectorAll('#tools button')].find(b => b.textContent === 'Games').click()`); await new Promise(r => setTimeout(r, 200));
-  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 7, 'the games menu lists seven games');
+  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 8, 'the games menu lists eight games');
   const press = k => js(`(() => { const o = { key: ${JSON.stringify(k)}, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); })()`);
   for (const id of ['sam', 'forklift', 'gusset', 'inbox', 'backlog', 'pinball']) {
     await js(`document.querySelector('[data-game="${id}"]').click()`); await new Promise(r => setTimeout(r, 120));
@@ -289,6 +289,37 @@ async function run() {
   check(robot[0] > 40 && robot[1] / robot[0] > .8 && robot[2] <= 8 && robot[3] === 0 && robot[4] === 0, 'pinball: a robot player keeps the ball in play for two minutes: flips land, nothing sticks or escapes (flips, up, drains, stuck, outside: ' + robot + ')');
   const tilt = await G(`g.tilt = 0; g.tilted = false; for (let i = 0; i < 3; i++) g.key('up', true); return g.tilted;`);
   check(tilt === true, 'pinball: three quick nudges tilt the table');
+  // First Week at Gerarden: every person and machine can be walked to, and a robot plays the whole week through the real game
+  await js(`localStorage.removeItem('fleet-rpg'); document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="rpg"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const reach = await G(`const Wd = g._world, open = (x, y) => Wd.fl[y] && Wd.fl[y][x] !== undefined && Wd.fl[y][x] !== '#' && !Wd.occ[y][x];
+    const seen = new Set(), q = [[6, 7]]; seen.add('6,7'); while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && open(x + dx, y + dy)) { seen.add(k); q.push([x + dx, y + dy]); } } }
+    const bad = []; const adj = (x0, y0, x1, y1) => { for (let x = x0 - 1; x <= x1 + 1; x++) for (let y = y0 - 1; y <= y1 + 1; y++) if (seen.has(x + ',' + y)) return true; return false; };
+    for (const o of Wd.objs) if (o.type !== 'fence' && o.type !== 'snowpile' && !adj(o.x0, o.y0, o.x1, o.y1)) bad.push(o.type);
+    for (const n of g.npcs) { const tx = Math.floor(n.x / 32), ty = Math.floor((n.y - 12) / 32); if (!adj(tx, ty, tx, ty)) bad.push(n.n); }
+    return bad;`);
+  check(reach.length === 0, 'RPG: every person and machine in the shop can be walked to (' + reach.join(', ') + ')');
+  const week = await G(`const st = window.FleetGames._step, upd = dt => { g.freeze = 0; g.update(dt); }, log = [];
+    const goNear = (x0, y0, x1, y1) => { for (let r = 1; r < 4; r++) for (let x = x0 - r; x <= x1 + r; x++) for (let y = y0 - r; y <= y1 + r; y++) { if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue; if (!(x >= x0 && x <= x1) && !(y >= y0 && y <= y1)) continue; const px = x * 32 + 16, py = y * 32 + 24; if (g._blocked(px, py)) continue; if (g.npcs.some(n => Math.hypot(n.x - px, n.y - py) < 22)) continue;
+        const cx2 = (x0 + x1 + 1) / 2 * 32, cy2 = (y0 + y1 + 1) / 2 * 32; g.p.x = px; g.p.y = py; const dx = cx2 - px, dy = cy2 - (py - 12); g.p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); return true; } return false; };
+    const talkThrough = () => { let k = 0; while (g.dlg && k++ < 60) g.key('action', true); };
+    let guard = 0;
+    while (!g.over && guard++ < 400) {
+      if (g.dayEnd) { upd(1); g.key('action', true); log.push('day ' + g.day); continue; }
+      if (g.credits) { upd(2); g.key('action', true); log.push('credits'); continue; }
+      if (g.mini) { const m = g.mini;
+        if (m.type === 'saw') { if (!m.wait) { m.pos = m.cuts[m.i]; g.key('action', true); } for (let i = 0; i < 30; i++) upd(.05); }
+        if (m.type === 'laser') { for (let i = 0; i < 200 && g.mini && g.mini.phase !== 'input'; i++) upd(.05); if (g.mini && g.mini.phase === 'input') g.key(g.mini.seq[g.mini.idx], true); }
+        if (m.type === 'weld') { window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); for (let i = 0; i < 400 && g.mini; i++) { if (!g.mini.wait) g.mini.ty = g._seamY(g.mini.tx, g.mini.seam); upd(.05); } window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); }
+        continue; }
+      const s = g._step(); if (!s) break; g.energy = 99;
+      if (s.talk) { const n = g.npcs.find(n => n.n === s.talk), tx = Math.floor(n.x / 32), ty = Math.floor((n.y - 12) / 32); goNear(tx, ty, tx, ty); g._interact(); talkThrough(); upd(.05); continue; }
+      if (s.use) { const o = g._world.objs.find(o => o.type === s.use); goNear(o.x0, o.y0, o.x1, o.y1); if (!g._interact()) log.push('could not use ' + s.use); talkThrough(); upd(.05); continue; }
+      if (s.clear) { const f = g.foes[0]; if (!f) { upd(.05); talkThrough(); continue; } g.p.x = f.x - 24; g.p.y = f.y; g.p.dir = 'right'; if (g._blocked(g.p.x, g.p.y)) { g.p.x = f.x + 24; g.p.dir = 'left'; } g.p.swing = 0; g.key('action', true); upd(.3); talkThrough(); continue; }
+    }
+    return [g.over, g.day, g.lvl, g.score, log.join('; '), guard, (g._step() || {}).goal, g.mini && g.mini.type, g.mini && g.mini.phase, g.foes.length, !!g.dlg];`);
+  check(week[0] === true && week[1] === 4 && week[2] >= 3, 'RPG: a robot plays Monday to Friday through the real game: talks, PPE, saw, Daisy, weld, fights and the boss (' + week + ')');
+  const rpgsave = await js(`(() => { const s = localStorage.getItem('fleet-rpg'); return s; })()`);
+  check(rpgsave === null, 'RPG: finishing the week clears the save, so the next game starts on Monday');
   // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
   await js(`document.querySelector('[data-game="dope"]').click()`); await new Promise(r => setTimeout(r, 120));
   check(!(await js(`document.getElementById('gDom').hidden`)) && (await js(`document.getElementById('gCanvas').hidden`)) && /Day/.test(await js(`document.getElementById('gDom').textContent`)), 'Dope Run opens as buttons and a market, not the canvas');

@@ -1145,7 +1145,551 @@ function dope() {
   return g;
 }
 
+
+// ===================================================== First Week at Gerarden (a top-down RPG)
+// The new hire's first week, Monday to Friday, in the real shop: the main shop (laser line, fab floor, finishing booth,
+// office and hardware wall), the yard, and the expansion with the saw. One tile is about 2 1/2 feet.
+const RT = 32, RMW = 72, RMH = 36, RZ = 1.3, VW = 800 / RZ, VH = 600 / RZ;   // the camera is zoomed in a little so people read well
+function rpgWorld() {
+  const fl = Array.from({ length: RMH }, () => Array(RMW).fill('s')), occ = Array.from({ length: RMH }, () => Array(RMW).fill(null)), objs = [];
+  const area = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) fl[y][x] = c; };
+  const hwall = (x0, x1, y) => { for (let x = x0; x <= x1; x++) fl[y][x] = '#'; }, vwall = (x, y0, y1) => { for (let y = y0; y <= y1; y++) fl[y][x] = '#'; };
+  const box = (x0, y0, x1, y1) => { hwall(x0, x1, y0); hwall(x0, x1, y1); vwall(x0, y0, y1); vwall(x1, y0, y1); };
+  const put = (type, x0, y0, x1 = x0, y1 = y0, extra = {}) => { const o = { type, x0, y0, x1, y1, ...extra }; objs.push(o); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) occ[y][x] = o; return o; };
+  // the main shop, about 100 x 80 ft
+  area(1, 1, 39, 33, '.'); box(0, 0, 40, 34);
+  area(1, 1, 10, 8, ','); hwall(0, 11, 9); vwall(11, 0, 9); fl[9][6] = 'd';                 // the office
+  area(1, 23, 12, 33, 'b'); hwall(0, 13, 22); vwall(13, 22, 34); fl[28][13] = 'd';          // the finishing booth
+  for (let y = 25; y <= 29; y++) fl[y][40] = 'o'; fl[12][40] = 'd';                         // overhead door and man door to the yard
+  // the expansion, about 60 x 50 ft, across the yard
+  area(49, 7, 69, 27, '.'); box(48, 6, 70, 28);
+  for (let y = 16; y <= 19; y++) fl[y][48] = 'o'; fl[10][48] = 'd';
+  // the edge of the world: a fence
+  for (let x = 41; x < RMW; x++) { put('fence', x, 0); put('fence', x, RMH - 1); } for (let y = 1; y < RMH - 1; y++) put('fence', RMW - 1, y); for (let x = 0; x <= 40; x++) put('fence', x, RMH - 1);
+  // office
+  put('desk', 2, 2, 4, 3, { label: 'CODEY' }); put('desk', 7, 2, 9, 3, { label: 'DAVE' }); put('coffee', 1, 7); put('plant', 10, 1); put('printer', 1, 1);
+  put('clock', 8, 9);                                                                     // the time clock, on the office wall
+  // hardware wall and the PPE cabinet
+  put('bins', 12, 1, 17, 1); put('ppe', 18, 1, 18, 2);
+  // the laser line along the top wall: sheet rack, Daisy and her shuttle table, the chiller, the Torit, the slip roll
+  put('rack', 20, 1, 22, 5); put('laser', 24, 1, 31, 4); put('shuttle', 24, 5, 31, 5); put('chiller', 33, 1, 34, 2); put('torit', 36, 1, 38, 3);
+  put('panel', 39, 6, 39, 8); put('roll', 36, 8, 37, 8);
+  // the fab floor: fixture tables, weld carts, tool chests, a forklift and a frame in progress
+  for (const [x, y] of [[15, 12], [21, 12], [27, 12], [15, 17], [21, 17], [27, 17]]) put('fixture', x, y, x + 2, y + 1);
+  put('weldcart', 33, 12); put('weldcart', 33, 17); put('chest', 37, 12, 38, 12); put('chest', 37, 15, 38, 15); put('forklift', 35, 22, 36, 23); put('frame', 20, 23, 22, 24);
+  // the booth with a piece being coated, the mezzanine stairs, lumber, the pallet wrapper
+  put('coat', 5, 26, 8, 28); put('booth', 2, 23, 3, 23); put('stairs', 14, 23, 15, 26); put('lumber', 16, 30, 20, 32); put('wrapper', 33, 29, 34, 30); put('pallets', 37, 31, 38, 32);
+  // the yard: the box truck by the overhead door, snow piles
+  put('truck', 42, 21, 46, 31); put('snowpile', 44, 2, 46, 3); put('snowpile', 57, 31, 59, 32); put('snowpile', 64, 2, 66, 3);
+  // the expansion: tube racks, the saw on its roller table with the CNC stop, a weld table and welder, carts
+  put('tuberack', 50, 7, 68, 8); put('rollers', 50, 13, 59, 13); put('saw', 60, 12, 61, 14); put('gage', 62, 13); put('weldtable', 55, 21, 57, 22); put('welder', 59, 21); put('cart', 66, 21, 67, 22); put('cart', 66, 24, 67, 25);
+  return { fl, occ, objs };
+}
+const LIGHTS = []; for (let x = 4; x < 40; x += 7) for (let y = 4; y < 34; y += 7) LIGHTS.push([x, y]); for (let x = 52; x < 70; x += 7) for (let y = 10; y < 28; y += 7) LIGHTS.push([x, y]);
+const RPG_CREW = {
+  Codey: { full: 'Codey', role: 'President', shirt: '#2f5d8a', hair: '#3b2a1c' },
+  Dave: { full: 'Dave', role: 'COO', shirt: '#3d4450', hair: '#5a3c22', glasses: true },
+  Kyle: { full: 'Kyle', role: 'Operations Manager', shirt: '#55606e', cap: '#1f2a36' },
+  Tone: { full: 'Antonio "Tone"', role: 'Shop Foreman', shirt: '#2e7d4f', cap: '#e8e8e8' },
+  Brandon: { full: 'Brandon', role: 'Lead Fabricator', shirt: '#8a3b2e', cap: '#222' },
+  Dennis: { full: 'Dennis', role: 'Saw and Laser', shirt: '#6b5a2e', cap: '#3a5a3a' },
+  Sticks: { full: 'Zach "Sticks"', role: 'Welder', shirt: '#2b2b33', cap: '#a33' },
+  Josh: { full: 'Josh', role: 'Laser and Deliveries', shirt: '#2a6f8f', cap: '#333' },
+  Mason: { full: 'Mason', role: 'Finishing and Shipping', shirt: '#7a4f9a', cap: '#555' },
+  Francis: { full: 'Francis', role: 'Fabricator', shirt: '#9a6a2a', cap: '#2a3f6b' },
+  Franky: { full: 'Franky', role: 'Fabricator', shirt: '#3e6b3a', cap: '#6b2a2a' },
+};
+// where everyone stands, in tiles; a day can move people
+const RPG_AT = { Codey: [3, 5], Dave: [8, 5], Kyle: [9.5, 7], Tone: [24, 15.5], Brandon: [18.5, 15.5], Dennis: [58, 15], Sticks: [30.5, 15.5], Josh: [28.5, 7], Mason: [10, 25], Francis: [17.5, 20.5], Franky: [54, 18] };
+const RPG_CHAT = {
+  Codey: ['Every job leaves here right, or it does not leave.', 'If a customer calls, be nice. If it is about a ship date, get Kyle.'],
+  Dave: ['I build the software around here. If it beeps, it is probably mine.', 'There is an app for that. I made it last night.'],
+  Kyle: ['Daisy runs three shifts. Daisy does not take breaks. Daisy is my hero.', 'If you need steel, tell me before you need it.'],
+  Tone: ['Clean shop, safe shop.', 'Good morning! Coffee is in the office. You are welcome.'],
+  Brandon: ['Fit it, tack it, check it, then weld it.', 'Square is not a feeling. Measure the diagonals.'],
+  Dennis: ['The cut list says what it says.', 'RazorGage sets the stop. You still check it with a tape.'],
+  Sticks: ['Glasses down, hood down, then strike the arc.', 'A good bead looks like a stack of dimes.'],
+  Josh: ['The truck is warmed up. Mostly.', 'Second shift is the best shift. Quiet. Just me and Daisy.'],
+  Mason: ['Nothing leaves the booth with a run in it.', 'Wrap it tight. Pallets do not forgive.'],
+  Francis: ['Deburr every edge. Somebody has to touch it later.', 'Mornings here, then I am off.'],
+  Franky: ['Grab a coffee. It is a long day.', 'Tube is on the rack in the expansion. Watch the ice on the way over.'],
+};
+const RPG_DAYS = [
+  { name: 'Monday', title: 'The Broom', start: [6, 7.5], steps: [
+    { goal: 'Say hi to Codey in the office', talk: 'Codey', say: [['Codey', 'Welcome to Gerarden Fabrication! Glad you are here.'], ['Codey', 'We build furniture, fixture tables, railings. If it is steel, we have probably welded it.'], ['Codey', 'Kyle will get you set up. He is right there.']] },
+    { goal: 'Talk to Kyle', talk: 'Kyle', say: [['Kyle', 'Kyle. Operations. Welcome aboard.'], ['Kyle', 'First, PPE. Yellow cabinet out by the hardware wall. Glasses, gloves, ear plugs.'], ['Kyle', 'Then find Tone on the floor. He is the foreman. You will hear him before you see him.']] },
+    { goal: 'Get your PPE from the yellow cabinet', use: 'ppe', say: [['You', 'Safety glasses, gloves, ear plugs. Steel toes: already on. Right? Right.']], give: 'PPE' },
+    { goal: 'Find Tone, the shop foreman', talk: 'Tone', say: [['Tone', 'You must be the new hire! I am Antonio. Everybody calls me Tone.'], ['Tone', 'Every great fabricator starts with a broom.'], ['Tone', 'The fab floor is crawling with dust bunnies. Go get them. Space to sweep.']], give: 'Broom', spawn: { kind: 'dust', n: 7, area: [14, 10, 38, 27] } },
+    { goal: 'Sweep the dust bunnies off the fab floor', clear: true },
+    { goal: 'Tell Tone the floor is clean', talk: 'Tone', say: [['Tone', 'Look at that floor! You could eat off it.'], ['Tone', 'Do not eat off it.'], ['Tone', 'Good first day. Go punch out at the clock by the office.']] },
+    { goal: 'Punch out at the time clock', use: 'clock', end: true },
+  ] },
+  { name: 'Tuesday', title: 'The Saw', start: [7, 11], steps: [
+    { goal: 'Find Dennis at the saw, across the yard in the expansion', talk: 'Dennis', say: [['Dennis', 'Morning. You are with me on the saw today.'], ['Dennis', 'Rule one: measure twice, cut once.'], ['Dennis', 'Grab a stick of 2x2 off the tube rack along the back wall.']] },
+    { goal: 'Grab a stick of 2x2 tube off the rack', use: 'tuberack', say: [['You', 'A 20-foot stick of 2x2. Heavier than it looks.']], carry: 'tube' },
+    { goal: 'Take it to the saw', use: 'saw', say: [['Dennis', 'The RazorGage is updating. Again. So we do it old school.'], ['Dennis', 'Watch the mark on the tape and stop the blade on the line. Three cuts.']], mini: 'saw' },
+    { goal: 'Talk to Dennis', talk: 'Dennis', say: [['Dennis', 'Nice cuts.'], ['Dennis', 'Wait. Who knocked over the bolt bin?'], ['Dennis', 'Loose bolts everywhere. Round them up before somebody steps on one.']], spawn: { kind: 'bolt', n: 7, area: [49, 15, 69, 27] } },
+    { goal: 'Round up the loose bolts in the expansion', clear: true },
+    { goal: 'Talk to Dennis', talk: 'Dennis', say: [['Dennis', 'That is the last of them.'], ['Dennis', 'Here. Your own tape measure. Do not lend it to anybody. You will never see it again.']], give: 'Tape measure' },
+    { goal: 'Punch out at the time clock in the main shop', use: 'clock', end: true },
+  ] },
+  { name: 'Wednesday', title: 'Miss Daisy', start: [7, 11], at: { Kyle: [32.5, 7] }, steps: [
+    { goal: 'Find Kyle at the laser', talk: 'Kyle', say: [['Kyle', 'Today you meet Daisy.'], ['Kyle', 'She is a 4 kilowatt Mitsubishi. She cuts all day and all night. Be nice to her.'], ['Kyle', 'She needs a sheet of 11 gauge. Blue rack, left of her.']] },
+    { goal: 'Pull a sheet from the blue sheet rack', use: 'rack', say: [['You', 'You slide a sheet of 11 gauge off the rack. It is big. Walk carefully.']], carry: 'sheet' },
+    { goal: "Load it on Daisy's shuttle table", use: 'shuttle', say: [['Kyle', 'Sheet is on. Now run the program.'], ['Kyle', 'Daisy shows the buttons. You press them back, in order. She is very particular.']], mini: 'laser' },
+    { goal: 'Talk to Kyle', talk: 'Kyle', say: [['Kyle', 'Beautiful parts.'], ['Kyle', 'Uh oh. The slats need cleaning, and the shop vacs heard about it. They are not happy.'], ['Kyle', 'Take this grinder. Do not tell Tone I handed you a grinder on day three.']], give: 'Grinder', spawn: { kind: 'vac', n: 3, area: [19, 6, 38, 11], plus: { kind: 'dust', n: 3 } } },
+    { goal: 'Deal with the shop vacs by the laser', clear: true },
+    { goal: 'Talk to Kyle', talk: 'Kyle', say: [['Kyle', 'Vacs are back in the corner. Good work.'], ['Josh', 'Second shift is here. I have got Daisy from here.'], ['Kyle', 'Go home. Punch out first.']] },
+    { goal: 'Punch out at the time clock', use: 'clock', end: true },
+  ] },
+  { name: 'Thursday', title: 'Weld', start: [7, 11], steps: [
+    { goal: 'Find Brandon at the fixture tables', talk: 'Brandon', say: [['Brandon', 'Brandon. I train the new folks. Today you weld.'], ['Brandon', 'Hold Space to run the bead. Up and Down keep the torch on the seam.'], ['Brandon', 'Steady hand, steady travel. Let us see it.']], mini: 'weld' },
+    { goal: 'Talk to Sticks', talk: 'Sticks', say: [['Sticks', 'Zach. Everybody calls me Sticks.'], ['Sticks', 'Not bad for a first bead. But look at all that spatter.'], ['Sticks', 'It is alive. It is always alive on Thursdays. Grind it out.']], spawn: { kind: 'spat', n: 9, area: [14, 10, 38, 22] } },
+    { goal: 'Grind out the spatter on the fab floor', clear: true },
+    { goal: 'Talk to Brandon', talk: 'Brandon', say: [['Brandon', 'Clean welds, clean tables. You are getting it.'], ['Brandon', 'Tomorrow is ship day. Get some sleep.']] },
+    { goal: 'Punch out at the time clock', use: 'clock', end: true },
+  ] },
+  { name: 'Friday', title: 'Ship It', start: [7, 11], at: { Mason: [9, 21], Josh: [41.5, 22] }, steps: [
+    { goal: 'Codey wants you in the office', talk: 'Codey', say: [['Codey', 'Big day. The big furniture job ships at four.'], ['Codey', 'Mason has the pieces out of the booth. Help him get it out the door.']] },
+    { goal: 'Find Mason outside the finishing booth', talk: 'Mason', say: [['Mason', 'Coat is dry. Pieces look great.'], ['Mason', 'One problem. The rework pile came alive. It is between us and the wrapper.'], ['Mason', 'You go first.']], spawn: { kind: 'boss', n: 1, area: [24, 24, 30, 28] } },
+    { goal: 'Beat the Rework Pile', clear: true, say: [['Mason', 'You beat the rework pile! I have never seen that.']] },
+    { goal: 'Wrap the pallet at the pallet wrapper', use: 'wrapper', say: [['You', 'Around and around. Fourteen times. Mason gives it a thumbs up.']] },
+    { goal: 'Find Josh at the truck in the yard', talk: 'Josh', say: [['Josh', 'Pallet is on and strapped down.'], ['Josh', 'I will drive it over. On time, too. Somebody write that down.']], truck: true },
+    { goal: 'Go see Codey and Dave in the office', talk: 'Codey', say: [['Codey', 'Shipped on time in your first week.'], ['Dave', 'I am putting that in the app.'], ['Codey', 'Welcome to the crew.']], finish: true },
+  ] },
+];
+const RPG_FOE = {
+  dust: { hp: 2, spd: 45, dmg: 1, xp: 3, r: 11 }, bolt: { hp: 1, spd: 115, dmg: 1, xp: 4, r: 9 }, vac: { hp: 5, spd: 55, dmg: 2, xp: 10, r: 14 },
+  spat: { hp: 2, spd: 80, dmg: 1, xp: 5, r: 9 }, boss: { hp: 36, spd: 42, dmg: 2, xp: 80, r: 30 },
+};
+function rpg() {
+  const g = { id: 'rpg', title: 'FIRST WEEK AT GERARDEN', howto: 'You are the new hire. Make it to Friday.', score: 0, ready: true,
+    tips: ['Arrows walk. Space talks, uses things and swings your tool. Follow the arrow at the top.', 'Coffee in the office refills energy. Your week saves every morning. N starts it over.'],
+    controls: [[['↑', '↓', '←', '→'], 'walk'], [['Space'], 'talk, use, swing'], [['N'], 'new week (on the title)'], [['P'], 'pause'], [['Esc'], 'close']] };
+  const W0 = rpgWorld(), FL = W0.fl, OCC = W0.occ, OBJS = W0.objs;
+  const SAVE = 'fleet-rpg', load = () => { try { return JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch { return null; } }, save = v => { try { v ? localStorage.setItem(SAVE, JSON.stringify(v)) : localStorage.removeItem(SAVE); } catch {} };
+  const need = l => 10 * l * (l + 1), maxE = () => 6 + 2 * g.lvl;
+  const fresh = () => { g.day = 0; g.lvl = 1; g.xp = 0; g.bolts = 0; g.items = []; g.stats2 = { cuts: 0, bestCut: 99, weld: 0, foes: 0 }; };
+  fresh();
+  const sv = load(); if (sv && sv.day > 0) { Object.assign(g, sv); g.howto = 'Continue: ' + RPG_DAYS[g.day].name + ', ' + RPG_DAYS[g.day].title + '. N starts the week over.'; }
+  // ---- the world ----
+  const tileAt = (px, py) => { const tx = Math.floor(px / RT), ty = Math.floor(py / RT); if (tx < 0 || ty < 0 || tx >= RMW || ty >= RMH) return { solid: true }; const o = OCC[ty][tx]; return { f: FL[ty][tx], o, tx, ty, solid: FL[ty][tx] === '#' || !!o }; };
+  const blocked = (x, y, hw = 9, hh = 6) => [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y], [x + hw, y]].some(([a, b]) => tileAt(a, b).solid);
+  const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const centre = o => ({ x: (o.x0 + o.x1 + 1) / 2 * RT, y: (o.y0 + o.y1 + 1) / 2 * RT });
+  // ---- people ----
+  const setupDay = () => {
+    const D = RPG_DAYS[g.day]; g.step = 0; g.foes = []; g.shots = []; g.drops = []; g.carry = null; g.truckGone = 0; g.dlg = null; g.mini = null; g.wrapT = 0;
+    g.npcs = Object.keys(RPG_CREW).map(n => { const at = (D.at && D.at[n]) || RPG_AT[n]; return { n, ...RPG_CREW[n], x: at[0] * RT, y: at[1] * RT + 12, dir: 'down', bob: Math.random() * 6 }; });
+    g.p = { x: D.start[0] * RT, y: D.start[1] * RT, dir: 'down', moving: false, run: 0, inv: 0, swing: 0, hitIds: new Set() };
+    g.energy = maxE(); g.card = { t: 3, s: D.name.toUpperCase() + ': ' + D.title.toUpperCase() };
+    g.cam = { x: Math.max(0, Math.min(RMW * RT - VW, g.p.x - VW / 2)), y: Math.max(-64 / RZ, g.p.y - VH / 2) };
+  };
+  const keep = () => save({ day: g.day, lvl: g.lvl, xp: g.xp, bolts: g.bolts, items: g.items.slice(), stats2: { ...g.stats2 } });
+  setupDay();
+  g.onStart = () => { sfx('power'); keep(); };
+  g.stats = () => ['Level ' + g.lvl + '  ·  ' + g.xp + ' XP  ·  ' + g.bolts + ' bolts', 'Best saw cut: ' + (g.stats2.bestCut < 99 ? 'within ' + frac(g.stats2.bestCut) : 'none') + '  ·  Weld ' + Math.round(g.stats2.weld * 100) + '%', 'Starring the Gerarden crew'];
+  const frac = v => { const s16 = Math.round(v * 16); const w = Math.floor(s16 / 16), r = s16 % 16; if (!r) return w + '"'; let n = r, d = 16; while (n % 2 === 0) { n /= 2; d /= 2; } return (w ? w + ' ' : '') + n + '/' + d + '"'; };
+  const rescore = () => { g.score = g.xp + g.bolts * 5 + g.day * 250; };
+  const gainXp = (n, x, y) => {
+    g.xp += n; if (x != null) float(g, x, y, '+' + n + ' XP', P.sk, 14);
+    while (g.xp >= need(g.lvl)) { g.lvl++; g.energy = maxE(); sfx('win'); float(g, g.p.x, g.p.y - 60, 'LEVEL ' + g.lvl + '!', P.gn, 24); say(g, 'Level ' + g.lvl + '. Max energy up.', 1.6); }
+    rescore();
+  };
+  const step = () => RPG_DAYS[g.day].steps[g.step];
+  const npc = n => g.npcs.find(x => x.n === n);
+  const target = () => {
+    const s = step(); if (!s) return null;
+    if (s.talk) { const n = npc(s.talk); return n && { x: n.x, y: n.y - 20 }; }
+    if (s.use) { const o = OBJS.find(o => o.type === s.use); return o && centre(o); }
+    if (s.clear) { let best = null, bd = 1e9; for (const f of g.foes) { const d = near(f, g.p); if (d < bd) { bd = d; best = f; } } return best && { x: best.x, y: best.y - 10 }; }
+    return null;
+  };
+  const talk = (lines, after) => { g.dlg = { lines, i: 0, chars: 0, after }; sfx('blip'); };
+  const advance = () => {
+    const s = step(); g.step++;
+    if (s && s.end) { g.dayEnd = { t: 0 }; sfx('win'); return; }
+    if (s && s.finish) { rescore(); g.score += 2000; save(null); g.credits = { t: 0 }; sfx('win'); return; }
+    const n = step(); if (n) float(g, g.p.x, g.p.y - 50, 'NEW TASK', P.or, 16);
+  };
+  const complete = s => {
+    if (s.give && !g.items.includes(s.give)) { g.items.push(s.give); sfx('power'); float(g, g.p.x, g.p.y - 56, 'GOT: ' + s.give.toUpperCase(), P.gn, 18); }
+    if (s.carry) g.carry = s.carry;
+    if (s.spawn) spawn(s.spawn);
+    if (s.truck) { g.truckGone = .01; sfx('jump'); }
+    gainXp(8);
+    if (s.mini) { startMini(s.mini); return; }
+    advance();
+  };
+  // ---- foes ----
+  let fid = 0;
+  const spawnOne = (kind, a) => {
+    for (let tries = 0; tries < 200; tries++) {
+      const x = (a[0] + Math.random() * (a[2] - a[0] + 1)) * RT, y = (a[1] + Math.random() * (a[3] - a[1] + 1)) * RT;
+      if (blocked(x, y, 12, 10) || near({ x, y }, g.p) < 160 || g.npcs.some(n => near(n, { x, y }) < 40)) continue;
+      const F = RPG_FOE[kind]; g.foes.push({ id: ++fid, kind, x, y, hp: F.hp, max: F.hp, vx: 0, vy: 0, t: Math.random() * 2, cool: 1, hurt: 0, dir: Math.random() * 6.28 }); return true;
+    }
+    return false;
+  };
+  const spawn = sp => { for (let i = 0; i < sp.n; i++) spawnOne(sp.kind, sp.area); if (sp.plus) for (let i = 0; i < sp.plus.n; i++) spawnOne(sp.plus.kind, sp.area); };
+  const moveBody = (o, dx, dy, hw = 9, hh = 6) => { if (!blocked(o.x + dx, o.y, hw, hh)) o.x += dx; else return 'x'; if (!blocked(o.x, o.y + dy, hw, hh)) o.y += dy; else return 'y'; return null; };
+  const hurtPlayer = (dmg, from) => {
+    const p = g.p; if (p.inv > 0 || g.dlg || g.mini) return;
+    g.energy -= dmg; p.inv = 1; g.shake = 7; sfx('hit'); freeze(g, .06);
+    const a = Math.atan2(p.y - from.y, p.x - from.x); moveBody(p, Math.cos(a) * 26, Math.sin(a) * 26);
+    float(g, p.x, p.y - 50, '-' + dmg, P.rd, 18);
+    if (g.energy <= 0) { g.faint = 2.2; sfx('lose'); say(g, pick(['You need a break. Back to the start of the day.', 'Wiped out. Tone sends you home to rest.']), 2.2); }
+  };
+  const tool = () => g.items.includes('Grinder') ? 2 : g.items.includes('Broom') ? 1 : 0;
+  const swing = () => {
+    const p = g.p; if (p.swing > 0) return;
+    if (!tool()) { say(g, 'No tool yet. Tone has a broom for you.', 1.4); return; }
+    p.swing = .24; p.hitIds = new Set(); sfx(tool() > 1 ? 'laser' : 'flap');
+  };
+  // ---- interacting ----
+  const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const interact = () => {
+    const p = g.p, [dx, dy] = DIRV[p.dir], fx = p.x + dx * 26, fy = p.y - 10 + dy * 26;
+    const who = g.npcs.filter(n => Math.hypot(n.x - fx, n.y - 14 - fy) < 34).sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))[0];
+    const s = step();
+    if (who) {
+      who.dir = Math.abs(p.x - who.x) > Math.abs(p.y - who.y) ? (p.x < who.x ? 'left' : 'right') : (p.y < who.y ? 'up' : 'down');
+      if (s && s.talk === who.n && !(s.clear)) { talk(s.say, () => complete(s)); return true; }
+      if (s && s.clear && g.foes.length && who.n === (RPG_DAYS[g.day].steps[g.step - 1] || {}).talk) { talk([[who.n, pick(['Still some left. Follow the arrow.', 'Not done yet! Keep going.'])]]); return true; }
+      talk([[who.n, pick(RPG_CHAT[who.n])]]); return true;
+    }
+    const sx = dy ? 1 : 0, sy = dx ? 1 : 0, tiles = [tileAt(fx, fy), tileAt(p.x + dx * 40, p.y - 6 + dy * 40), tileAt(fx + sx * 16, fy + sy * 16), tileAt(fx - sx * 16, fy - sy * 16)];
+    const o = (tiles.find(t => t.o) || {}).o;
+    if (o) {
+      if (s && s.use === o.type) { if (s.say) talk(s.say, () => complete(s)); else complete(s); return true; }
+      if (o.type === 'coffee') { g.energy = maxE(); sfx('power'); float(g, p.x, p.y - 50, 'COFFEE: ENERGY FULL', P.gn, 16); return true; }
+      const LOOK = { laser: 'Miss Daisy. Mitsubishi, 4 kilowatt CO2. She hums when she is happy.', chiller: "Daisy's water chiller. Keeps her cool.", torit: 'The Torit air filter. It eats the smoke so you do not have to.', bins: 'Hundreds of little bins of bolts, nuts and washers. Every one labelled. Mostly.', rack: 'The blue sheet rack. Sheet and plate, sorted by gauge.', fixture: 'A fixture table. Gerarden builds these too.', wrapper: 'The pallet wrapper. Around and around it goes.', forklift: 'Forklift. Not certified yet? Then do not touch it.', truck: 'The box truck. Josh drives it.', saw: 'The cold saw, with the RazorGage stop on the roller table.', gage: 'The RazorGage tablet. Cut list in, stop moves to length.', tuberack: 'Cantilever racks full of tube. Square, rectangle, 20 and 24 foot sticks.', lumber: 'Rough planks. Oak and walnut. Tone keeps count.', stairs: 'Stairs to the mezzanine: pallets and lumber up top.', coat: 'A frame in the booth, freshly coated. Do not touch it.', clock: 'The time clock. Not yet.', ppe: 'The PPE cabinet.', roll: 'The slip roll, for rolling sheet into curves.', panel: 'Electrical panels. Hands off.', weldtable: 'A steel welding table.', welder: 'A welder on a cart.', snowpile: 'Snow. It is Wisconsin.', desk: 'A desk.', fence: 'The fence. The shop is the other way.' };
+      if (LOOK[o.type]) { talk([['You', LOOK[o.type]]]); return true; }
+    }
+    return false;
+  };
+  // ---- minigames: the saw, Daisy's button pattern, the weld ----
+  const startMini = type => {
+    if (type === 'saw') g.mini = { type, cuts: [23.5, 17.25, 30.75], i: 0, pos: 0, dir: 1, good: 0, res: [], wait: 0 };
+    if (type === 'laser') g.mini = { type, round: 0, seq: [], show: 0, idx: 0, phase: 'show', t: 0, lit: -1 };
+    if (type === 'weld') g.mini = { type, seam: 0, tx: 140, ty: 0, pts: [], good: 0, total: 0, wait: 0, scores: [], sparks: [] };
+    if (type === 'laser') newRound(); if (type === 'weld') g.mini.ty = seamY(140, 0);
+  };
+  const ARROWS = ['up', 'right', 'down', 'left'];
+  const newRound = () => { const m = g.mini; m.seq = Array.from({ length: 3 + m.round }, () => pick(ARROWS)); m.phase = 'show'; m.t = 0; m.idx = 0; };
+  const seamY = (x, k) => 330 + Math.sin(x * .013 + k * 2) * 46 + Math.sin(x * .037 + k) * 14;
+  const miniKey = k => {
+    const m = g.mini;
+    if (m.type === 'saw' && k === 'action' && !m.wait) {
+      const want = m.cuts[m.i], err = Math.abs(m.pos - want); m.res.push(err); g.stats2.cuts++; g.stats2.bestCut = Math.min(g.stats2.bestCut, err);
+      if (err <= .25) { m.good++; sfx('cash'); gainXp(err <= .0625 ? 10 : 6); m.msg = err <= .0625 ? 'Dead on!' : 'Good cut: off by ' + frac(err); } else { sfx('hit'); m.msg = 'Off by ' + frac(err) + '. Dennis winces.'; }
+      m.wait = 1.1;
+    }
+    if (m.type === 'laser' && m.phase === 'input' && ARROWS.includes(k)) {
+      m.lit = ARROWS.indexOf(k); m.t = 0;
+      if (k === m.seq[m.idx]) { m.idx++; sfx('blip'); if (m.idx >= m.seq.length) { sfx('power'); m.round++; gainXp(6); if (m.round >= 3) { m.phase = 'done'; m.t = 0; } else { m.phase = 'pause'; m.t = 0; } } }
+      else { sfx('lose'); m.msg = 'Daisy beeps at you. From the top.'; m.phase = 'show'; m.t = -.6; m.idx = 0; }
+    }
+  };
+  const stepMini = dt => {
+    const m = g.mini;
+    if (m.type === 'saw') {
+      if (m.wait > 0) { m.wait -= dt; if (m.wait <= 0) { m.wait = 0; m.i++; m.pos = 0; m.dir = 1; m.msg = '';
+        if (m.i >= 3) { if (m.good >= 2) { g.mini = null; g.carry = null; say(g, 'Three cuts. ' + m.good + ' on the mark.', 1.6); advance(); } else { m.i = 0; m.good = 0; m.res = []; m.msg = "Dennis: Steel's not free. Again."; } } } return; }
+      m.pos += m.dir * (9 + m.i * 3) * dt; if (m.pos > 36) { m.pos = 36; m.dir = -1; } if (m.pos < 0) { m.pos = 0; m.dir = 1; }
+    }
+    if (m.type === 'laser') {
+      m.t += dt;
+      if (m.phase === 'show') { const k = Math.floor(m.t / .55); m.lit = m.t >= 0 && k < m.seq.length && (m.t % .55) < .42 ? ARROWS.indexOf(m.seq[k]) : -1; if (m.t >= 0 && (m.t % .55) < dt && k < m.seq.length) sfx('tick'); if (k >= m.seq.length) { m.phase = 'input'; m.lit = -1; m.msg = 'Your turn.'; } }
+      else if (m.phase === 'input') { if (m.t > .2) m.lit = -1; }
+      else if (m.phase === 'pause') { if (m.t > .8) { newRound(); m.msg = 'Next part.'; } }
+      else if (m.phase === 'done') { if (m.t > 1) { g.mini = null; say(g, 'Daisy cut it clean. She likes you.', 1.6); g.carry = null; advance(); } }
+    }
+    if (m.type === 'weld') {
+      if (m.wait > 0) { m.wait -= dt; if (m.wait <= 0) { m.wait = 0; const acc = m.good / Math.max(1, m.total); m.scores.push(acc);
+        if (acc >= .7) { m.seam++; gainXp(Math.round(acc * 20)); if (m.seam >= 2) { g.stats2.weld = Math.max(g.stats2.weld, m.scores.reduce((a, b) => a + b, 0) / m.scores.length); g.mini = null; say(g, 'Two good beads. Brandon nods. That is high praise.', 1.8); advance(); return; } }
+        else m.msg = 'Brandon: Too wandery. Grind it out and run it again.';
+        m.tx = 140; m.ty = seamY(140, m.seam); m.pts = []; m.good = 0; m.total = 0; } return; }
+      for (const q of m.sparks) { q.t -= dt; q.vy += 700 * dt; q.x += q.vx * dt; q.y += q.vy * dt; } m.sparks = m.sparks.filter(q => q.t > 0);
+      if (keys.up) m.ty -= 150 * dt; if (keys.down) m.ty += 150 * dt;
+      if (keys.action) { m.tx += 85 * dt; const on = Math.abs(m.ty - seamY(m.tx, m.seam)) < 10; m.total++; if (on) m.good++; m.pts.push([m.tx, m.ty, on]);
+        if (Math.random() < .6) m.sparks.push({ x: m.tx, y: m.ty, vx: rnd(-160, 160), vy: rnd(-220, -40), t: .4 });
+        if (Math.random() < dt * 10) sfx('tick');
+        if (m.tx >= 660) { m.wait = 1; const acc = m.good / Math.max(1, m.total); m.msg = acc >= .7 ? 'Good bead: ' + Math.round(acc * 100) + '% on the seam' : 'Only ' + Math.round(acc * 100) + '% on the seam'; sfx(acc >= .7 ? 'cash' : 'hit'); } }
+    }
+  };
+  // ---- input ----
+  g.key = (k, down) => {
+    if (down === false) return;
+    if (k === 'new' && (g.ready || g.over)) { save(null); fresh(); setupDay(); g.howto = 'You are the new hire. Make it to Friday.'; sfx('blip'); return; }
+    if (g.ready || g.over) return;
+    if (g.credits) { if (k === 'action' && g.credits.t > 1.5) finishWeek(); return; }
+    if (g.dayEnd) { if (k === 'action' && g.dayEnd.t > .8) { g.dayEnd = null; g.day++; setupDay(); keep(); sfx('power'); } return; }
+    if (g.mini) { miniKey(k); return; }
+    if (g.dlg) { if (k === 'action') { const d = g.dlg, line = d.lines[d.i][1]; if (d.chars < line.length) d.chars = line.length; else if (++d.i >= d.lines.length) { g.dlg = null; if (d.after) d.after(); } else { d.chars = 0; sfx('blip'); } } return; }
+    if (k === 'action' && !g.faint) { const fight = tool() && g.foes.some(f => near(f, g.p) < 110); if (fight || !interact()) swing(); }
+  };
+  const finishWeek = () => { g.credits = null; end(g, 'WELCOME TO THE CREW'); for (let k = 0; k < 6; k++) burst(g, g.p.x + rnd(-120, 120), g.p.y - rnd(0, 120), pick([P.or, P.gn, P.sk, P.li]), 16, 260, 1.4, 4, 300); };
+  // ---- the frame ----
+  g.update = dt => {
+    if (g.ready || g.over) return;
+    if (g.card) { g.card.t -= dt; if (g.card.t <= 0) g.card = null; }
+    if (g.credits) { g.credits.t += dt; if (g.credits.t > 22) finishWeek(); return; }
+    if (g.dayEnd) { g.dayEnd.t += dt; return; }
+    if (g.faint > 0) { g.faint -= dt; if (g.faint <= 0) { const s = load(); if (s) Object.assign(g, s); setupDay(); } return; }
+    for (const n of g.npcs) n.bob += dt;
+    if (g.truckGone > 0) g.truckGone += dt;
+    if (g.mini) { stepMini(dt); return; }
+    if (g.dlg) { const d = g.dlg; d.chars = Math.min(d.lines[d.i][1].length, d.chars + dt * 60); return; }
+    const p = g.p; let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+    p.moving = !!(mx || my); p.inv = Math.max(0, p.inv - dt);
+    if (p.moving) { const l = Math.hypot(mx, my), sp = g.carry ? 110 : 160; mx /= l; my /= l; p.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 'right' : 'left') : (my > 0 ? 'down' : 'up');
+      const ox = p.x, oy = p.y; moveBody(p, mx * sp * dt, my * sp * dt);
+      for (const n of g.npcs) if (near(n, p) < 22) { p.x = ox; p.y = oy; }
+      p.run += Math.hypot(p.x - ox, p.y - oy);
+      if (FL[Math.floor(p.y / RT)] && FL[Math.floor(p.y / RT)][Math.floor(p.x / RT)] === 's' && Math.random() < dt * 8) fxOf(g).push({ x: p.x + rnd(-6, 6), y: p.y, vx: rnd(-20, 20), vy: rnd(-30, -10), t: .5, life: .5, color: '#eef3ff', size: rnd(2, 4), grav: 60 }); }
+    // the swing
+    if (p.swing > 0) { p.swing -= dt; const [dx, dy] = DIRV[p.dir], hx = p.x + dx * 26, hy = p.y - 12 + dy * 26;
+      if (tool() > 1 && Math.random() < .7) fxOf(g).push({ x: hx, y: hy, vx: rnd(-200, 200), vy: rnd(-200, 100), t: .3, life: .3, color: '#ffd23f', size: 2, grav: 500 });
+      for (const f of g.foes) if (!p.hitIds.has(f.id) && Math.hypot(f.x - hx, f.y - 8 - hy) < RPG_FOE[f.kind].r + 22) { p.hitIds.add(f.id); const dmg = tool() + (g.lvl >= 4 ? 1 : 0); f.hp -= dmg; f.hurt = .15; const a = Math.atan2(f.y - p.y, f.x - p.x); f.vx = Math.cos(a) * (f.kind === 'boss' ? 60 : 260); f.vy = Math.sin(a) * (f.kind === 'boss' ? 60 : 260); sfx('thud'); burst(g, f.x, f.y - 10, P.ink, 6, 160, .3, 3); float(g, f.x, f.y - 30, '-' + dmg, P.or, 15); if (f.kind === 'boss') { g.shake = 4; freeze(g, .04); } } }
+    // foes
+    for (const f of g.foes) {
+      const F = RPG_FOE[f.kind], d = near(f, p), a = Math.atan2(p.y - f.y, p.x - f.x); f.t += dt; f.hurt = Math.max(0, f.hurt - dt); f.cool -= dt;
+      let vx = f.vx, vy = f.vy; f.vx *= Math.pow(.02, dt); f.vy *= Math.pow(.02, dt);
+      if (f.kind === 'vac') {
+        if (f.dash > 0) { f.dash -= dt; vx += Math.cos(f.da) * 280; vy += Math.sin(f.da) * 280; }
+        else if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { f.dash = .6; f.da = a; sfx('siren'); } }
+        else if (d < 230 && f.cool <= 0) { f.wind = .5; f.cool = 2.4; }
+        else { vx += Math.cos(a) * F.spd * (d < 300 ? 1 : 0); vy += Math.sin(a) * F.spd * (d < 300 ? 1 : 0); }
+      } else if (f.kind === 'boss') {
+        vx += Math.cos(a) * F.spd; vy += Math.sin(a) * F.spd;
+        if (f.cool <= 0) { f.cool = f.hp < f.max / 2 ? 1.6 : 2.3; for (const da of [-.35, 0, .35]) g.shots.push({ x: f.x, y: f.y - 24, vx: Math.cos(a + da) * 230, vy: Math.sin(a + da) * 230, t: 3, spin: rnd(0, 6) }); sfx('bumper'); }
+        if (f.hp < f.max / 2 && (f.summon = (f.summon || 3) - dt) <= 0 && g.foes.filter(x => x.kind === 'bolt').length < 4) { f.summon = 4; g.foes.push({ id: ++fid, kind: 'bolt', x: f.x + rnd(-30, 30), y: f.y + rnd(10, 30), hp: 1, max: 1, vx: rnd(-200, 200), vy: rnd(-200, 200), t: 0, cool: 1, hurt: 0, dir: 0 }); }
+      } else {
+        const chase = d < (f.kind === 'dust' ? 160 : 230);
+        if (chase) { const zig = f.kind === 'bolt' ? Math.sin(f.t * 9) * .9 : 0; vx += Math.cos(a + zig) * F.spd; vy += Math.sin(a + zig) * F.spd; }
+        else { if (f.t > 1.5) { f.t = 0; f.dir = Math.random() * 6.28; } vx += Math.cos(f.dir) * F.spd * .5; vy += Math.sin(f.dir) * F.spd * .5; }
+        if (f.kind === 'spat') { const hop = (Math.sin(f.t * 8) + 1) / 2; vx *= hop * 1.6; vy *= hop * 1.6; }
+      }
+      const hit = moveBody(f, vx * dt, vy * dt, Math.min(F.r, 14), Math.min(F.r * .6, 10)); if (hit && !(f.dash > 0)) f.dir += 2;
+      if (d < F.r + 12) hurtPlayer(F.dmg, f);
+    }
+    const dead = g.foes.filter(f => f.hp <= 0);
+    for (const f of dead) { const F = RPG_FOE[f.kind]; g.stats2.foes++; gainXp(F.xp, f.x, f.y - 40); burst(g, f.x, f.y - 10, f.kind === 'vac' ? P.rd : f.kind === 'spat' ? P.or : f.kind === 'boss' ? P.li : P.mut, f.kind === 'boss' ? 60 : 14, f.kind === 'boss' ? 420 : 220, .8, 5, 300); sfx(f.kind === 'boss' ? 'win' : 'coin');
+      if (f.kind === 'boss') { g.shake = 16; freeze(g, .25); g.foes = g.foes.filter(x => x.kind !== 'bolt' || x.hp <= 0); g.shots = []; }
+      if (Math.random() < .5 || f.kind === 'boss') g.drops.push({ x: f.x, y: f.y, kind: Math.random() < .2 ? 'coffee' : 'bolt', t: 12 }); }
+    g.foes = g.foes.filter(f => f.hp > 0);
+    for (const s of g.shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; s.spin += dt * 8; if (tileAt(s.x, s.y).solid && FL[Math.floor(s.y / RT)] && FL[Math.floor(s.y / RT)][Math.floor(s.x / RT)] === '#') s.t = 0; if (Math.hypot(s.x - p.x, s.y - (p.y - 14)) < 16) { s.t = 0; hurtPlayer(1, s); } }
+    g.shots = g.shots.filter(s => s.t > 0);
+    for (const d of g.drops) { d.t -= dt; if (Math.hypot(d.x - p.x, d.y - p.y) < 22) { d.t = 0; if (d.kind === 'bolt') { g.bolts++; rescore(); sfx('coin'); float(g, d.x, d.y - 20, '+1 BOLT', P.or, 13); } else { g.energy = Math.min(maxE(), g.energy + 3); sfx('power'); float(g, d.x, d.y - 20, '+3 ENERGY', P.gn, 13); } } }
+    g.drops = g.drops.filter(d => d.t > 0);
+    const s = step(); if (s && s.clear && !g.foes.length) { if (s.say) talk(s.say, () => complete(s)); else complete(s); }
+    // the camera follows, a little ahead of where you are walking
+    const [lx, ly] = p.moving ? DIRV[p.dir] : [0, 0], cxT = Math.max(0, Math.min(RMW * RT - VW, p.x - VW / 2 + lx * 40)), cyT = Math.max(-64 / RZ, Math.min(RMH * RT - VH, p.y - VH / 2 + ly * 30));
+    g.cam.x += (cxT - g.cam.x) * Math.min(1, dt * 5); g.cam.y += (cyT - g.cam.y) * Math.min(1, dt * 5);
+  };
+  // ---- drawing ----
+  const hash = (x, y) => { let h = x * 374761393 + y * 668265263; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const rr = (x, y, w, h, r) => { cx.beginPath(); cx.roundRect(x, y, w, h, r); };
+  function person(x, y, o, t) {
+    const walk = o.moving ? Math.sin(t * 14) : 0, dir = o.dir || 'down', side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, back = dir === 'up';
+    cx.fillStyle = 'rgba(0,0,0,.3)'; cx.beginPath(); cx.ellipse(x, y, 12, 4.5, 0, 0, 7); cx.fill();
+    cx.fillStyle = '#2b2f3a'; cx.fillRect(x - 7 + walk * 2 * (side ? 1 : 0), y - 13 + (side ? 0 : Math.max(0, walk) * 2), 6, 12 - (side ? 0 : Math.max(0, walk) * 2)); cx.fillRect(x + 1 - walk * 2 * (side ? 1 : 0), y - 13 + (side ? 0 : Math.max(0, -walk) * 2), 6, 12 - (side ? 0 : Math.max(0, -walk) * 2));
+    cx.fillStyle = '#1c1c1c'; cx.fillRect(x - 8, y - 3, 7, 3); cx.fillRect(x + 1, y - 3, 7, 3);   // boots
+    cx.fillStyle = o.shirt; rr(x - 10, y - 29, 20, 18, 5); cx.fill();
+    if (o.vest) { cx.fillStyle = '#ff8a1e'; rr(x - 10, y - 29, 20, 18, 5); cx.fill(); cx.fillStyle = '#e8eef2'; cx.fillRect(x - 10, y - 21, 20, 3); }
+    const skin = '#d9a57a';
+    cx.fillStyle = skin; cx.fillRect(x - 13, y - 27 + walk * 2, 4, 11); cx.fillRect(x + 9, y - 27 - walk * 2, 4, 11);   // arms
+    if (o.carry === 'sheet') { cx.fillStyle = '#9aa3b0'; cx.fillRect(x - 22, y - 40, 44, 26); cx.strokeStyle = '#6b7280'; cx.lineWidth = 2; cx.strokeRect(x - 22, y - 40, 44, 26); }
+    if (o.carry === 'tube') { cx.fillStyle = '#8b95a3'; cx.fillRect(x - 36, y - 26, 72, 7); cx.fillStyle = '#5d6673'; cx.fillRect(x - 36, y - 24, 72, 2); }
+    cx.fillStyle = skin; cx.beginPath(); cx.arc(x, y - 37, 9, 0, 7); cx.fill();
+    if (o.cap) { cx.fillStyle = o.cap; cx.beginPath(); cx.arc(x, y - 39, 9.5, Math.PI, 0); cx.fill(); cx.fillRect(x - 9.5, y - 40, 19, 3); if (!back) { cx.fillRect(side ? x + side * 4 : x - 7, y - 39, side ? side * 9 : 14, 3); } }
+    else if (o.hair) { cx.fillStyle = o.hair; cx.beginPath(); cx.arc(x, y - 39, 9.5, Math.PI * 1.05, -Math.PI * .05); cx.fill(); if (back) { cx.beginPath(); cx.arc(x, y - 37, 9, 0, 7); cx.fill(); } }
+    if (!back) {
+      cx.fillStyle = '#222'; if (side) cx.fillRect(x + side * 5 - 1, y - 38, 2.5, 2.5); else { cx.fillRect(x - 4, y - 38, 2.5, 2.5); cx.fillRect(x + 2, y - 38, 2.5, 2.5); }
+      if (o.glasses) { cx.strokeStyle = o.ppe ? '#9fe7ff' : '#333'; cx.lineWidth = 1.5; if (side) cx.strokeRect(x + side * 3 - 2, y - 40, 6, 4); else { cx.strokeRect(x - 6, y - 40, 5, 4); cx.strokeRect(x + 1, y - 40, 5, 4); } }
+    }
+  }
+  function nameTag(x, y, s, hot) { cx.font = '700 12px ' + P.font; const w = cx.measureText(s).width + 12; cx.fillStyle = hot ? P.or : 'rgba(0,0,0,.6)'; rr(x - w / 2, y - 9, w, 18, 9); cx.fill(); text(s, x, y, 12, hot ? P.bg : '#fff', 'center', 800); }
+  function foe(f, X, Y, t) {
+    cx.save(); cx.translate(X, Y); if (f.hurt > 0) cx.globalAlpha = .55;
+    cx.fillStyle = 'rgba(0,0,0,.3)'; cx.beginPath(); cx.ellipse(0, 0, RPG_FOE[f.kind].r, 4, 0, 0, 7); cx.fill();
+    const eyes = (ey, sp, c = '#fff') => { cx.fillStyle = c; cx.beginPath(); cx.arc(-sp, ey, 3, 0, 7); cx.arc(sp, ey, 3, 0, 7); cx.fill(); cx.fillStyle = '#111'; cx.beginPath(); cx.arc(-sp + 1, ey + .5, 1.4, 0, 7); cx.arc(sp + 1, ey + .5, 1.4, 0, 7); cx.fill(); };
+    if (f.kind === 'dust') { const b = Math.sin(t * 8 + f.id) * 2; cx.fillStyle = '#9ca0a8'; for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28; cx.beginPath(); cx.arc(Math.cos(a) * 7, -12 + Math.sin(a) * 6 + b, 6, 0, 7); cx.fill(); } cx.fillStyle = '#b8bcc4'; cx.beginPath(); cx.arc(0, -12 + b, 8, 0, 7); cx.fill(); eyes(-13 + b, 4); }
+    if (f.kind === 'bolt') { cx.rotate(Math.sin(t * 12 + f.id) * .4); cx.fillStyle = '#b8bec8'; cx.fillRect(-3, -22, 6, 14); cx.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; cx.lineTo(Math.cos(a) * 8, -24 + Math.sin(a) * 8); } cx.fill(); cx.strokeStyle = '#7d848f'; cx.lineWidth = 1; for (let k = 0; k < 4; k++) { cx.beginPath(); cx.moveTo(-3, -18 + k * 3); cx.lineTo(3, -16 + k * 3); cx.stroke(); } eyes(-24, 3.5); }
+    if (f.kind === 'vac') { const w = f.wind > 0 ? Math.sin(t * 50) * 2 : 0; cx.fillStyle = f.dash > 0 ? '#ff4b3a' : '#d33a2c'; rr(-13 + w, -30, 26, 28, 7); cx.fill(); cx.fillStyle = 'rgba(255,255,255,.2)'; cx.fillRect(-11 + w, -28, 22, 4); cx.fillStyle = '#333'; cx.fillRect(-14 + w, -32, 28, 5); eyes(-18, 5); cx.strokeStyle = '#444'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(10, -24); cx.quadraticCurveTo(26, -40 + Math.sin(t * 6) * 6, 22, -8); cx.stroke(); cx.fillStyle = '#111'; cx.beginPath(); cx.arc(-9, -1, 3, 0, 7); cx.arc(9, -1, 3, 0, 7); cx.fill(); }
+    if (f.kind === 'spat') { const s2 = 1 + Math.sin(t * 8 + f.id) * .2; cx.fillStyle = '#ffb23f'; cx.shadowColor = '#ff8a1e'; cx.shadowBlur = 12; cx.beginPath(); cx.ellipse(0, -9, 9 * s2, 8 / s2, 0, 0, 7); cx.fill(); cx.shadowBlur = 0; eyes(-10, 3.5, '#fff7e0'); }
+    if (f.kind === 'boss') {
+      const b = Math.sin(t * 3) * 3;
+      for (let k = 0; k < 14; k++) { const a = hash(f.id, k) * 6.28, r = 8 + hash(k, f.id) * 22; cx.save(); cx.translate(Math.cos(a) * r, -28 + Math.sin(a) * r * .7 + b); cx.rotate(hash(k, k) * 6); cx.fillStyle = ['#8b95a3', '#6b7280', '#a35f2a', '#9aa3b0'][k % 4]; cx.fillRect(-14, -4, 28, 8); cx.restore(); }
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(-10, -34 + b, 6, 0, 7); cx.arc(10, -34 + b, 6, 0, 7); cx.fill(); cx.fillStyle = '#c0261c'; cx.beginPath(); cx.arc(-9, -33 + b, 3, 0, 7); cx.arc(11, -33 + b, 3, 0, 7); cx.fill();
+      cx.strokeStyle = '#111'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(-17, -44 + b); cx.lineTo(-5, -40 + b); cx.moveTo(17, -44 + b); cx.lineTo(5, -40 + b); cx.stroke();
+      cx.fillStyle = P.rd; rr(-24, -66 + b, 48, 14, 4); cx.fill(); text('REWORK', 0, -59 + b, 10, '#fff', 'center', 900);
+    }
+    cx.restore();
+    if (f.max > 1) { const w = f.kind === 'boss' ? 80 : 26; cx.fillStyle = 'rgba(0,0,0,.6)'; cx.fillRect(X - w / 2, Y - (f.kind === 'boss' ? 82 : 42), w, 4); cx.fillStyle = P.rd; cx.fillRect(X - w / 2, Y - (f.kind === 'boss' ? 82 : 42), w * f.hp / f.max, 4); }
+  }
+  function obj(o, X, Y, w, h, t) {
+    const sh = () => { cx.fillStyle = 'rgba(0,0,0,.3)'; cx.fillRect(X + 4, Y + 6, w, h); };
+    switch (o.type) {
+      case 'fence': cx.fillStyle = '#3a3f4a'; cx.fillRect(X, Y + 12, w, 3); cx.fillRect(X + 14, Y + 2, 4, 28); break;
+      case 'desk': sh(); cx.fillStyle = '#6b4a2e'; cx.fillRect(X, Y, w, h); cx.fillStyle = '#7d5836'; cx.fillRect(X, Y, w, 6); cx.fillStyle = '#1f2430'; cx.fillRect(X + w / 2 - 16, Y + 8, 32, 20); cx.fillStyle = P.sk; cx.globalAlpha = .5 + Math.sin(t * 2 + X) * .1; cx.fillRect(X + w / 2 - 14, Y + 10, 28, 16); cx.globalAlpha = 1; cx.fillStyle = '#333'; cx.fillRect(X + 8, Y + 36, 30, 10); break;
+      case 'coffee': sh(); cx.fillStyle = '#2a2a2a'; cx.fillRect(X + 4, Y + 2, 24, 28); cx.fillStyle = '#c33'; cx.fillRect(X + 8, Y + 6, 6, 4); cx.fillStyle = '#eee'; cx.fillRect(X + 11, Y + 20, 10, 8); for (let k = 0; k < 2; k++) { cx.strokeStyle = 'rgba(255,255,255,.5)'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(X + 14 + k * 4, Y + 18); cx.quadraticCurveTo(X + 18 + k * 4 + Math.sin(t * 3 + k) * 4, Y + 10, X + 14 + k * 4, Y + 2 - Math.sin(t * 2) * 2); cx.stroke(); } break;
+      case 'plant': cx.fillStyle = '#7a4a2a'; cx.fillRect(X + 10, Y + 18, 12, 12); cx.fillStyle = '#3f8f4f'; for (let k = 0; k < 6; k++) { cx.beginPath(); cx.ellipse(X + 16 + Math.cos(k) * 7, Y + 12 + Math.sin(k * 2) * 5, 6, 3, k, 0, 7); cx.fill(); } break;
+      case 'printer': sh(); cx.fillStyle = '#d0d4da'; cx.fillRect(X + 2, Y + 6, 28, 20); cx.fillStyle = '#fff'; cx.fillRect(X + 8, Y + 2, 16, 6); break;
+      case 'clock': cx.fillStyle = '#2b2f3a'; cx.fillRect(X + 6, Y + 4, 20, 26); cx.fillStyle = '#e8e8e8'; cx.beginPath(); cx.arc(X + 16, Y + 13, 7, 0, 7); cx.fill(); cx.strokeStyle = '#111'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X + 16, Y + 13); cx.lineTo(X + 16 + Math.sin(t) * 5, Y + 13 - Math.cos(t) * 5); cx.stroke(); cx.fillStyle = P.gn; cx.fillRect(X + 10, Y + 23, 12, 4); break;
+      case 'bins': cx.fillStyle = '#2f4f7a'; cx.fillRect(X, Y, w, h); for (let i = 0; i < w / 8; i++) for (let j = 0; j < 3; j++) { cx.fillStyle = ['#e0c040', '#d05a2a', '#4a9a5a', '#c8ccd2'][(i + j) % 4]; cx.fillRect(X + 2 + i * 8, Y + 3 + j * 9, 6, 6); } break;
+      case 'ppe': sh(); cx.fillStyle = '#f2c230'; cx.fillRect(X + 2, Y, w - 4, h - 2); cx.fillStyle = '#1a1a1a'; cx.fillRect(X + w / 2 - 1, Y + 4, 2, h - 10); text('PPE', X + w / 2, Y + 14, 9, '#1a1a1a', 'center', 900); break;
+      case 'rack': cx.fillStyle = '#1f4aa0'; cx.fillRect(X, Y, 6, h); cx.fillRect(X + w - 6, Y, 6, h); for (let j = 0; j < 5; j++) { cx.fillStyle = '#e07a1a'; cx.fillRect(X, Y + 14 + j * 32, w, 4); cx.fillStyle = '#9aa3b0'; cx.fillRect(X + 6, Y + 4 + j * 32, w - 12, 10); cx.fillStyle = '#b8c0cc'; cx.fillRect(X + 6, Y + 4 + j * 32, w - 12, 3); } break;
+      case 'laser': {
+        sh(); cx.fillStyle = '#d9dde3'; cx.fillRect(X, Y, w, h); cx.fillStyle = '#2f6fb4'; cx.fillRect(X, Y + h - 14, w, 14); cx.fillStyle = '#25303f'; cx.fillRect(X + 10, Y + 10, w - 20, h - 34);
+        cx.fillStyle = '#ff7a1a'; cx.globalAlpha = .25; cx.fillRect(X + 12, Y + 12, w - 24, h - 38); cx.globalAlpha = 1;
+        const hx = X + 30 + (Math.sin(t * .9) + 1) / 2 * (w - 60), hy = Y + 24 + (Math.sin(t * 1.7) + 1) / 2 * (h - 60);
+        cx.fillStyle = '#e8e8e8'; cx.fillRect(X + 10, hy - 4, w - 20, 8); cx.fillStyle = '#2f6fb4'; cx.fillRect(hx - 8, hy - 8, 16, 16);
+        cx.fillStyle = '#fff3c4'; cx.shadowColor = '#ff7a1a'; cx.shadowBlur = 18; cx.beginPath(); cx.arc(hx, hy + 6, 3, 0, 7); cx.fill(); cx.shadowBlur = 0;
+        if (Math.random() < .5) fxOf(g).push({ x: hx + g.cam.x, y: hy + 6 + g.cam.y, vx: rnd(-60, 60), vy: rnd(-60, 20), t: .25, life: .25, color: '#ffb23f', size: 2, grav: 0 });
+        text('MISS DAISY', X + w / 2, Y + h - 7, 11, '#fff', 'center', 900); break; }
+      case 'shuttle': cx.fillStyle = '#5d6673'; cx.fillRect(X, Y + 4, w, h - 8); cx.strokeStyle = '#3d4450'; cx.lineWidth = 2; for (let k = X + 6; k < X + w; k += 10) { cx.beginPath(); cx.moveTo(k, Y + 6); cx.lineTo(k, Y + h - 6); cx.stroke(); } if (g.carry === 'sheet' || (g.mini && g.mini.type === 'laser')) { cx.fillStyle = '#9aa3b0'; cx.globalAlpha = .4; cx.fillRect(X + 4, Y + 6, w - 8, h - 12); cx.globalAlpha = 1; } break;
+      case 'chiller': sh(); cx.fillStyle = '#e4e7ea'; cx.fillRect(X, Y, w, h); cx.fillStyle = '#4aa3df'; cx.fillRect(X + 6, Y + 8, 20, 10); cx.fillStyle = '#333'; for (let k = 0; k < 4; k++) cx.fillRect(X + 34, Y + 8 + k * 10, 24, 3); text('CHILLER', X + w / 2, Y + h - 10, 9, '#333', 'center', 800); break;
+      case 'torit': sh(); cx.fillStyle = '#7a8088'; cx.fillRect(X, Y, w, h); cx.fillStyle = '#5d6370'; for (let k = 0; k < 3; k++) cx.fillRect(X + 6 + k * 30, Y + 6, 24, h - 30); cx.fillStyle = '#2f6fb4'; cx.fillRect(X, Y + h - 18, w, 18); text('TORIT', X + w / 2, Y + h - 9, 10, '#fff', 'center', 900); break;
+      case 'panel': cx.fillStyle = '#9aa0a8'; cx.fillRect(X + 4, Y, w - 4, h); cx.fillStyle = '#ffd23f'; for (let k = 0; k < 3; k++) cx.fillRect(X + 8, Y + 10 + k * 30, 10, 6); break;
+      case 'roll': sh(); cx.fillStyle = '#3d4450'; cx.fillRect(X, Y + 6, w, h - 12); cx.fillStyle = '#9aa3b0'; for (let k = 0; k < 3; k++) cx.fillRect(X + 4, Y + 10 + k * 5, w - 8, 3); break;
+      case 'fixture': sh(); cx.fillStyle = '#4a4f59'; cx.fillRect(X, Y, w, h); cx.fillStyle = '#2b2f3a'; for (let i = 0; i < w / 12; i++) for (let j = 0; j < h / 12; j++) { cx.beginPath(); cx.arc(X + 7 + i * 12, Y + 7 + j * 12, 2.2, 0, 7); cx.fill(); } cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fillRect(X, Y, w, 3); break;
+      case 'weldcart': sh(); cx.fillStyle = '#2a5fa0'; cx.fillRect(X + 4, Y + 2, w - 8, h - 6); cx.fillStyle = '#6b7280'; cx.beginPath(); cx.arc(X + w / 2, Y + 6, 6, 0, 7); cx.fill(); break;
+      case 'chest': sh(); cx.fillStyle = '#b8261c'; cx.fillRect(X, Y, w, h - 2); cx.fillStyle = '#e04a3a'; cx.fillRect(X, Y, w, 5); cx.fillStyle = '#ccc'; for (let k = 0; k < 3; k++) cx.fillRect(X + 6, Y + 10 + k * 7, w - 12, 2); break;
+      case 'forklift': sh(); cx.fillStyle = '#e6b800'; cx.fillRect(X + 6, Y + 10, w - 12, h - 14); cx.fillStyle = '#ffd23f'; cx.fillRect(X + 6, Y + 10, w - 12, 6); cx.fillStyle = '#9aa0aa'; cx.fillRect(X + 14, Y - 6, 5, 22); cx.fillRect(X + w - 19, Y - 6, 5, 22); cx.fillStyle = '#1e1e1e'; cx.fillRect(X + 2, Y + 18, 5, 14); cx.fillRect(X + w - 7, Y + 18, 5, 14); cx.fillRect(X + 2, Y + h - 14, 5, 12); cx.fillRect(X + w - 7, Y + h - 14, 5, 12); break;
+      case 'frame': sh(); cx.strokeStyle = '#4a4f59'; cx.lineWidth = 5; cx.strokeRect(X + 4, Y + 4, w - 8, h - 8); cx.beginPath(); cx.moveTo(X + w / 3, Y + 4); cx.lineTo(X + w / 3, Y + h - 4); cx.moveTo(X + 2 * w / 3, Y + 4); cx.lineTo(X + 2 * w / 3, Y + h - 4); cx.stroke(); break;
+      case 'coat': cx.fillStyle = 'rgba(0,0,0,.2)'; cx.fillRect(X + 4, Y + 6, w, h); cx.fillStyle = '#5a4030'; cx.fillRect(X + 6, Y + 8, w - 12, h - 16); cx.strokeStyle = '#1a1a1a'; cx.lineWidth = 5; cx.strokeRect(X + 6, Y + 8, w - 12, h - 16); cx.fillStyle = 'rgba(255,255,255,.25)'; cx.fillRect(X + 10, Y + 10, w - 20, 3); break;
+      case 'booth': cx.fillStyle = '#e8eef2'; cx.fillRect(X, Y + 4, w, 12); cx.fillStyle = '#fff'; cx.shadowColor = '#fff'; cx.shadowBlur = 14; cx.fillRect(X + 4, Y + 6, w - 8, 6); cx.shadowBlur = 0; break;
+      case 'stairs': cx.fillStyle = '#5d6370'; cx.fillRect(X, Y, w, h); cx.fillStyle = '#ffd23f'; for (let k = 0; k < h / 12; k++) cx.fillRect(X + 2, Y + 4 + k * 12, w - 4, 3); text('MEZZ', X + w / 2, Y - 6, 9, P.mut, 'center', 800); break;
+      case 'lumber': sh(); for (let k = 0; k < 6; k++) { cx.fillStyle = k % 2 ? '#a8743a' : '#8a5a2b'; cx.fillRect(X, Y + k * (h / 6), w, h / 6 - 2); } cx.fillStyle = '#6b4520'; for (let k = 0; k < 4; k++) cx.fillRect(X + 10 + k * 40, Y, 6, h); break;
+      case 'wrapper': sh(); cx.fillStyle = '#7a8088'; cx.fillRect(X, Y, w, h); cx.strokeStyle = '#4a4f59'; cx.lineWidth = 3; cx.beginPath(); cx.arc(X + w / 2, Y + h / 2, w / 2 - 6, 0, 7); cx.stroke(); cx.save(); cx.translate(X + w / 2, Y + h / 2); cx.rotate(g.wrapT > 0 ? t * 6 : 0); cx.fillStyle = '#c8d8e8'; cx.fillRect(-10, -10, 20, 20); cx.restore(); cx.fillStyle = '#ffd23f'; cx.fillRect(X + w - 8, Y, 8, h); break;
+      case 'pallets': sh(); for (let k = 0; k < 4; k++) { cx.fillStyle = '#9a6a3a'; cx.fillRect(X, Y + k * 14, w, 10); } break;
+      case 'truck': { const off = g.truckGone ? Math.min(900, g.truckGone * g.truckGone * 120) : 0, Yt = Y + off; cx.fillStyle = 'rgba(0,0,0,.3)'; cx.fillRect(X + 6, Yt + 10, w, h); cx.fillStyle = '#e8ecf0'; cx.fillRect(X, Yt, w, h - 70); cx.fillStyle = '#c8ced6'; for (let k = 0; k < 8; k++) cx.fillRect(X + 4, Yt + 10 + k * 30, w - 8, 2); text('GERARDEN', X + w / 2, Yt + 60, 13, '#1f2a36', 'center', 900); cx.fillStyle = '#2f5d8a'; cx.fillRect(X + 6, Yt + h - 66, w - 12, 60); cx.fillStyle = '#9fd0ff'; cx.fillRect(X + 14, Yt + h - 30, w - 28, 18); cx.fillStyle = '#1e1e1e'; for (const [ax, ay] of [[-4, 40], [w - 2, 40], [-4, 160], [w - 2, 160], [-4, h - 50], [w - 2, h - 50]]) cx.fillRect(X + ax, Yt + ay, 6, 22); break; }
+      case 'snowpile': cx.fillStyle = '#f4f7fb'; cx.beginPath(); cx.ellipse(X + w / 2, Y + h / 2 + 6, w / 2, h / 2, 0, 0, 7); cx.fill(); cx.fillStyle = '#dfe7f0'; cx.beginPath(); cx.ellipse(X + w / 2 + 6, Y + h / 2 + 12, w / 3, h / 4, 0, 0, 7); cx.fill(); break;
+      case 'tuberack': for (let k = 0; k < w / 64; k++) { cx.fillStyle = '#1f4aa0'; cx.fillRect(X + k * 64 + 28, Y, 8, h); } for (let j = 0; j < 4; j++) { cx.fillStyle = j % 2 ? '#8b95a3' : '#a3acb8'; cx.fillRect(X, Y + 6 + j * 14, w, 8); cx.fillStyle = '#5d6673'; for (let k = 0; k < w; k += 9) cx.fillRect(X + k, Y + 6 + j * 14, 1.5, 8); } break;
+      case 'rollers': cx.fillStyle = '#4a4f59'; cx.fillRect(X, Y + 8, w, h - 16); cx.fillStyle = '#9aa3b0'; for (let k = X + 4; k < X + w; k += 14) cx.fillRect(k, Y + 10, 8, h - 20); cx.fillStyle = '#ffd23f'; for (let k = 0; k < w; k += 32) cx.fillRect(X + k, Y + h - 10, 2, 4); break;
+      case 'saw': { sh(); cx.fillStyle = '#5d6673'; cx.fillRect(X, Y + 10, w, h - 20); cx.fillStyle = '#d6202a'; cx.fillRect(X + 6, Y + 20, w - 12, 30); cx.fillStyle = '#b8bec8'; const spin = g.mini && g.mini.type === 'saw' ? t * 30 : 0; cx.save(); cx.translate(X + w / 2, Y + h / 2); cx.rotate(spin); cx.beginPath(); cx.arc(0, 0, 22, 0, 7); cx.fill(); cx.strokeStyle = '#6b7280'; cx.lineWidth = 2; for (let k = 0; k < 8; k++) { cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(Math.cos(k) * 20, Math.sin(k) * 20); cx.stroke(); } cx.restore(); text('EVOLUTION', X + w / 2, Y + 32, 8, '#fff', 'center', 900); break; }
+      case 'gage': cx.fillStyle = '#222'; rr(X + 4, Y + 4, 24, 18, 3); cx.fill(); cx.fillStyle = '#4ad08a'; cx.globalAlpha = .7; cx.fillRect(X + 7, Y + 7, 18, 12); cx.globalAlpha = 1; break;
+      case 'weldtable': sh(); cx.fillStyle = '#5d6370'; cx.fillRect(X, Y, w, h); cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fillRect(X, Y, w, 3); cx.fillStyle = '#3d4450'; cx.fillRect(X + 10, Y + 20, w - 20, 8); break;
+      case 'welder': sh(); cx.fillStyle = '#2a5fa0'; cx.fillRect(X + 4, Y + 2, w - 8, h - 6); cx.fillStyle = '#ffd23f'; cx.fillRect(X + 8, Y + 6, 10, 6); break;
+      case 'cart': sh(); cx.fillStyle = '#6b7280'; cx.fillRect(X + 2, Y + 4, w - 4, h - 8); cx.fillStyle = '#9aa3b0'; for (let k = 0; k < 3; k++) cx.fillRect(X + 6, Y + 10 + k * 14, w - 12, 4); break;
+    }
+  }
+  function floorTile(c, tx, ty, X, Y, t) {
+    if (c === 's' || c === undefined) { cx.fillStyle = '#e9eef5'; cx.fillRect(X, Y, RT, RT); const h = hash(tx, ty); if (h < .3) { cx.fillStyle = '#dbe3ee'; cx.beginPath(); cx.ellipse(X + h * 60, Y + 16, 10, 4, 0, 0, 7); cx.fill(); } if (tx >= 41 && tx <= 47 && ty >= 9 && ty <= 20 || (ty >= 16 && ty <= 19 && tx > 40 && tx < 49)) { cx.fillStyle = '#c9d3e0'; cx.fillRect(X, Y + 8, RT, 4); cx.fillRect(X, Y + 22, RT, 4); } return; }
+    if (c === '.' || c === 'o' || c === 'd') { cx.fillStyle = P.card; cx.fillRect(X, Y, RT, RT); cx.strokeStyle = 'rgba(255,255,255,.035)'; cx.lineWidth = 1; cx.strokeRect(X + .5, Y + .5, RT, RT); const h = hash(tx, ty); if (h < .06) { cx.fillStyle = 'rgba(0,0,0,.25)'; cx.beginPath(); cx.ellipse(X + 16, Y + 16, 10 + h * 60, 6, h * 9, 0, 7); cx.fill(); } }
+    if (c === ',') { cx.fillStyle = P.pn; cx.fillRect(X, Y, RT, RT); cx.fillStyle = 'rgba(120,140,200,.06)'; if ((tx + ty) % 2) cx.fillRect(X, Y, RT, RT); }
+    if (c === 'b') { cx.fillStyle = '#d8dde4'; cx.fillRect(X, Y, RT, RT); cx.strokeStyle = 'rgba(0,0,0,.06)'; cx.strokeRect(X + .5, Y + .5, RT, RT); }
+    if (c === 'o') { cx.fillStyle = '#ffd23f'; cx.globalAlpha = .7; for (let k = 0; k < 4; k++) { cx.beginPath(); cx.moveTo(X + k * 8, Y); cx.lineTo(X + k * 8 + 4, Y); cx.lineTo(X + k * 8 + 4 - 4, Y + RT); cx.lineTo(X + k * 8 - 4, Y + RT); cx.fill(); } cx.globalAlpha = 1; }
+    if (c === 'd') { cx.fillStyle = '#6b4a2e'; cx.fillRect(X + 2, Y + 2, RT - 4, 4); }
+  }
+  function wallTile(tx, ty, X, Y) {
+    const outside = (FL[ty + 1] && FL[ty + 1][tx] === 's') || (FL[ty - 1] && FL[ty - 1][tx] === 's') || (FL[ty] && (FL[ty][tx + 1] === 's' || FL[ty][tx - 1] === 's'));
+    cx.fillStyle = outside ? '#5d6a7a' : P.ln; cx.fillRect(X, Y, RT, RT);
+    if (outside) { cx.fillStyle = 'rgba(255,255,255,.12)'; for (let k = 4; k < RT; k += 8) cx.fillRect(X + k, Y, 2, RT); }
+    cx.fillStyle = 'rgba(255,255,255,.14)'; cx.fillRect(X, Y, RT, 4);
+    if (FL[ty + 1] && FL[ty + 1][tx] !== '#' && FL[ty + 1][tx] !== 's') { cx.fillStyle = 'rgba(0,0,0,.28)'; cx.fillRect(X, Y + RT, RT, 8); }
+  }
+  g.draw = () => {
+    const t = now(), cam = g.cam, x0 = Math.max(0, Math.floor(cam.x / RT)), y0 = Math.max(0, Math.floor(cam.y / RT)), x1 = Math.min(RMW - 1, x0 + Math.ceil(VW / RT) + 1), y1 = Math.min(RMH - 1, y0 + Math.ceil(VH / RT) + 1);
+    cx.fillStyle = '#e9eef5'; cx.fillRect(0, 0, W, H); cx.save(); cx.scale(RZ, RZ);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const c = FL[ty][tx]; if (c !== '#') floorTile(c, tx, ty, tx * RT - cam.x, ty * RT - cam.y, t); }
+    // the yellow walkway lines on the fab floor
+    cx.strokeStyle = '#ffd23f'; cx.globalAlpha = .35; cx.lineWidth = 3; cx.setLineDash([16, 10]); cx.beginPath(); cx.moveTo(12 * RT - cam.x, 10.5 * RT - cam.y); cx.lineTo(40 * RT - cam.x, 10.5 * RT - cam.y); cx.moveTo(12.5 * RT - cam.x, 10 * RT - cam.y); cx.lineTo(12.5 * RT - cam.x, 22 * RT - cam.y); cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1;
+    // warm pools of light under the high-bay lights
+    cx.globalCompositeOperation = 'lighter';
+    for (const [lx2, ly2] of LIGHTS) { const X = lx2 * RT - cam.x, Y = ly2 * RT - cam.y; if (X < -160 || Y < -160 || X > VW + 160 || Y > VH + 160) continue; const gr = cx.createRadialGradient(X, Y, 10, X, Y, 150); gr.addColorStop(0, 'rgba(255,235,190,.10)'); gr.addColorStop(1, 'rgba(255,235,190,0)'); cx.fillStyle = gr; cx.fillRect(X - 150, Y - 150, 300, 300); }
+    cx.globalCompositeOperation = 'source-over';
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (FL[ty][tx] === '#') wallTile(tx, ty, tx * RT - cam.x, ty * RT - cam.y);
+    // things, then people and foes from back to front
+    const draws = [];
+    for (const o of OBJS) { const X = o.x0 * RT - cam.x, Y = o.y0 * RT - cam.y, w = (o.x1 - o.x0 + 1) * RT, h = (o.y1 - o.y0 + 1) * RT; if (X > VW || Y > VH || X + w < 0 || Y + h < -40) { if (o.type !== 'truck') continue; } draws.push({ y: (o.y1 + 1) * RT - (o.type === 'truck' ? 999 : 0), f: () => obj(o, X, Y, w, h, t) }); }
+    for (const d of g.drops) draws.push({ y: d.y, f: () => { const X = d.x - cam.x, Y = d.y - cam.y + Math.sin(t * 5 + d.x) * 2; if (d.t < 2 && Math.floor(t * 8) % 2) return; if (d.kind === 'bolt') { cx.fillStyle = P.or; cx.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; cx.lineTo(X + Math.cos(a) * 7, Y - 8 + Math.sin(a) * 7); } cx.fill(); cx.fillStyle = P.bg; cx.beginPath(); cx.arc(X, Y - 8, 2.5, 0, 7); cx.fill(); } else { cx.fillStyle = '#eee'; cx.fillRect(X - 6, Y - 16, 12, 14); cx.fillStyle = '#6b3e1e'; cx.fillRect(X - 5, Y - 15, 10, 3); } } });
+    for (const n of g.npcs) draws.push({ y: n.y, f: () => person(n.x - cam.x, n.y - cam.y, n, t) });
+    for (const f of g.foes) draws.push({ y: f.y, f: () => foe(f, f.x - cam.x, f.y - cam.y, t) });
+    const p = g.p;
+    draws.push({ y: p.y, f: () => { if (p.inv > 0 && Math.floor(t * 14) % 2) return; person(p.x - cam.x, p.y - cam.y, { shirt: '#ff8a1e', vest: true, cap: g.items.includes('PPE') ? '#ff8a1e' : null, hair: '#4a3020', glasses: g.items.includes('PPE'), ppe: true, dir: p.dir, moving: p.moving, carry: g.carry }, p.run / 30);
+      if (p.swing > 0) { const [dx, dy] = DIRV[p.dir], a0 = Math.atan2(dy, dx), k = 1 - p.swing / .24, X = p.x - cam.x, Y = p.y - 16 - cam.y; cx.strokeStyle = tool() > 1 ? '#ffd23f' : '#c9a36a'; cx.lineWidth = tool() > 1 ? 4 : 6; cx.globalAlpha = .8; cx.beginPath(); cx.arc(X, Y, 30, a0 - 1.1 + k * 2.2 - .5, a0 - 1.1 + k * 2.2 + .5); cx.stroke(); cx.globalAlpha = 1;
+        const ha = a0 - 1.1 + k * 2.2; cx.strokeStyle = '#8a6a3a'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X + Math.cos(ha) * 30, Y + Math.sin(ha) * 30); cx.stroke(); } } });
+    draws.sort((a, b) => a.y - b.y); for (const d of draws) d.f();
+    for (const s of g.shots) { cx.save(); cx.translate(s.x - cam.x, s.y - cam.y); cx.rotate(s.spin); cx.fillStyle = '#8b95a3'; cx.fillRect(-9, -3, 18, 6); cx.restore(); }
+    cx.save(); cx.translate(-cam.x, -cam.y); drawFx(g, 0); cx.restore();
+    // falling snow over the yard, light pools inside
+    cx.fillStyle = '#fff'; for (let k = 0; k < 60; k++) { const sx = (hash(k, 3) * RMW * RT + Math.sin(t + k) * 10), sy = ((hash(k, 7) * RMH * RT + t * (30 + hash(k, 1) * 30)) % (RMH * RT)); const tx = Math.floor(sx / RT), ty = Math.floor(sy / RT); if (FL[ty] && FL[ty][tx] === 's') { cx.globalAlpha = .8; cx.beginPath(); cx.arc(sx - cam.x, sy - cam.y, 1.5 + hash(k, 2) * 1.5, 0, 7); cx.fill(); } } cx.globalAlpha = 1;
+    cx.restore();
+    // where to go: a bouncing marker on the target, or an arrow at the edge of the screen
+    const tg = target();
+    if (tg && !g.dlg && !g.mini && !g.dayEnd) {
+      const X = (tg.x - cam.x) * RZ, Y = (tg.y - cam.y - 34) * RZ + Math.sin(t * 5) * 4;
+      if (X > 20 && X < W - 20 && Y > 70 && Y < H - 20) { cx.fillStyle = P.or; cx.beginPath(); cx.moveTo(X - 9, Y - 12); cx.lineTo(X + 9, Y - 12); cx.lineTo(X, Y); cx.fill(); }
+      else { const a = Math.atan2(Y - H / 2, X - W / 2), ex = W / 2 + Math.cos(a) * (W / 2 - 34), ey = Math.max(84, Math.min(H - 30, H / 2 + Math.sin(a) * (H / 2 - 34))); cx.save(); cx.translate(ex, ey); cx.rotate(a); cx.fillStyle = P.or; cx.shadowColor = P.or; cx.shadowBlur = 10; cx.beginPath(); cx.moveTo(16, 0); cx.lineTo(-8, -11); cx.lineTo(-8, 11); cx.fill(); cx.shadowBlur = 0; cx.restore(); }
+    }
+    for (const n of g.npcs) { const d = near(n, p), X = (n.x - cam.x) * RZ, Y = (n.y - cam.y - 58) * RZ, s = step(), hot = s && s.talk === n.n; if (d < 110 || hot) nameTag(X, Y, n.n, hot); }
+    // HUD: the day and the task, level, energy, bolts
+    cx.fillStyle = 'rgba(5,6,12,.78)'; cx.fillRect(0, 0, W, 64);
+    const D = RPG_DAYS[g.day], s = step();
+    text(D.name.toUpperCase(), 14, 16, 15, P.or, 'left', 900); const dw = cx.measureText(D.name.toUpperCase()).width; text(D.title, 24 + dw, 16, 13, P.mut, 'left', 700); const tw = cx.measureText(D.title).width;
+    if (g.items.length) { cx.font = '700 11px ' + P.font; let it = g.items.join(' · '); while (cx.measureText(it).width > W - 300 - dw - tw && it.length > 4) it = it.slice(0, -2); text(it, 40 + dw + tw, 17, 11, P.mut, 'left', 700); }
+    { cx.font = '700 15px ' + P.font; let gl = s ? '▶ ' + s.goal + (s.clear ? '  (' + g.foes.length + ' left)' : '') : ''; while (cx.measureText(gl).width > W - 270 && gl.length > 4) gl = gl.slice(0, -2); text(gl, 14, 44, 15, '#fff', 'left', 700); }
+    text('LV ' + g.lvl, W - 230, 16, 14, P.sk, 'left', 900); const need0 = g.lvl > 1 ? need(g.lvl - 1) : 0; cx.fillStyle = '#222'; cx.fillRect(W - 186, 11, 80, 8); cx.fillStyle = P.sk; cx.fillRect(W - 186, 11, 80 * (g.xp - need0) / (need(g.lvl) - need0), 8);
+    text('⬢ ' + g.bolts, W - 16, 16, 14, P.or, 'right', 900);
+    text('ENERGY', W - 230, 44, 11, P.mut, 'left', 800); const pw = Math.min(12, 156 / maxE()); for (let k = 0; k < maxE(); k++) { cx.fillStyle = k < g.energy ? (g.energy <= 2 ? P.rd : P.gn) : '#2a2e3a'; rr(W - 172 + k * pw, 38, pw - 3, 12, 2); cx.fill(); }
+    if (g.card && !g.ready && !g.over) { cx.globalAlpha = Math.min(1, g.card.t * 2, (3 - g.card.t) * 4); panel(W / 2 - 220, 96, 440, 64, P.or); text(g.card.s, W / 2, 128, 24, P.or, 'center', 900); cx.globalAlpha = 1; }
+    // the dialog box
+    if (g.dlg) { const d = g.dlg, [who, line] = d.lines[d.i], C = RPG_CREW[who], X = 30, Y = H - 150;
+      panel(X, Y, W - 60, 128, P.or);
+      cx.fillStyle = '#1a1d28'; rr(X + 14, Y + 14, 96, 100, 10); cx.fill(); cx.save(); rr(X + 14, Y + 14, 96, 100, 10); cx.clip(); cx.translate(X + 62, Y + 120); cx.scale(2, 2); person(0, 0, C ? { ...C, dir: 'down' } : { shirt: '#ff8a1e', vest: true, cap: g.items.includes('PPE') ? '#ff8a1e' : null, hair: '#4a3020', glasses: true, ppe: true, dir: 'down' }, 0); cx.restore();
+      text(C ? C.full : 'You', X + 128, Y + 26, 18, P.or, 'left', 900); if (C) text(C.role, X + 128 + cx.measureText(C.full).width + 12, Y + 27, 12, P.mut, 'left', 700);
+      const shown = line.slice(0, Math.floor(d.chars)); cx.font = '600 17px ' + P.font; const words = shown.split(' '); let ln = '', ly = Y + 58; for (const wd of words) { if (cx.measureText(ln + wd).width > W - 220) { text(ln, X + 128, ly, 17, '#fff', 'left', 600); ln = ''; ly += 24; } ln += wd + ' '; } text(ln, X + 128, ly, 17, '#fff', 'left', 600);
+      if (d.chars >= line.length) { cx.globalAlpha = .5 + Math.sin(t * 6) * .5; text('Space ▸', W - 50, Y + 110, 13, P.sk, 'right', 800); cx.globalAlpha = 1; } }
+    if (g.mini) drawMini(t);
+    if (g.dayEnd) { const D2 = RPG_DAYS[g.day]; cx.fillStyle = 'rgba(5,6,12,.6)'; cx.fillRect(0, 0, W, H); panel(W / 2 - 230, H / 2 - 110, 460, 220, P.gn); text(D2.name.toUpperCase() + ': DONE', W / 2, H / 2 - 70, 30, P.gn, 'center', 900); text('Level ' + g.lvl + '  ·  ' + g.xp + ' XP  ·  ' + g.bolts + ' bolts', W / 2, H / 2 - 24, 17, '#fff', 'center', 700); text(g.day < 4 ? 'Tomorrow: ' + RPG_DAYS[g.day + 1].name + ', ' + RPG_DAYS[g.day + 1].title : '', W / 2, H / 2 + 12, 15, P.mut, 'center', 700); text('Your week is saved.', W / 2, H / 2 + 40, 13, P.mut, 'center', 600); if (g.dayEnd.t > .8) { cx.globalAlpha = .5 + Math.sin(t * 5) * .5; text('Space for the next morning', W / 2, H / 2 + 80, 17, P.sk, 'center', 800); cx.globalAlpha = 1; } }
+    if (g.credits) { const c = g.credits.t; cx.fillStyle = 'rgba(5,6,12,' + Math.min(.92, c * .8) + ')'; cx.fillRect(0, 0, W, H);
+      const roll = [['FIRST WEEK AT GERARDEN', '', 34, P.or], ['', '', 20], ['Starring the crew of Gerarden Fabrication', '', 16, P.mut], ['', '', 16]].concat(Object.values(RPG_CREW).map(c2 => [c2.full, c2.role, 22, '#fff'])).concat([['', '', 20], ['and you, the new hire', '', 22, P.gn], ['', '', 30], ['Made for the crew. No dust bunnies were harmed.', '', 14, P.mut]]);
+      let y = H + 20 - c * 52; for (const [a, b, sz, col] of roll) { if (y > 60 && y < H + 40) { text(a, W / 2, y, sz, col || '#fff', 'center', 900); if (b) text(b, W / 2, y + 22, 13, P.mut, 'center', 700); } y += sz + (b ? 34 : 16); }
+      if (c > 1.5) { cx.globalAlpha = .4 + Math.sin(t * 4) * .3; text('Space to skip', W - 20, H - 20, 12, P.mut, 'right', 700); cx.globalAlpha = 1; } }
+    if (g.faint > 0) { cx.fillStyle = 'rgba(0,0,0,' + Math.min(.85, (2.2 - g.faint) * .6) + ')'; cx.fillRect(0, 0, W, H); }
+    vignette(); drawMsg(g);
+  };
+  function drawMini(t) {
+    const m = g.mini; cx.fillStyle = 'rgba(5,6,12,.72)'; cx.fillRect(0, 64, W, H - 64);
+    if (m.type === 'saw') {
+      panel(40, 120, W - 80, 380, P.or); text('THE SAW  ·  CUT ' + Math.min(3, m.i + 1) + ' OF 3', W / 2, 150, 20, P.or, 'center', 900);
+      const want = m.cuts[Math.min(2, m.i)]; text('Cut list says: ' + frac(want), W / 2, 186, 26, '#fff', 'center', 900);
+      const x0 = 80, x1 = W - 80, px = v => x0 + v / 36 * (x1 - x0), Y = 300;
+      cx.fillStyle = '#e8c547'; cx.fillRect(x0 - 10, Y - 40, x1 - x0 + 20, 60); cx.fillStyle = '#c9a72e'; cx.fillRect(x0 - 10, Y + 14, x1 - x0 + 20, 6);
+      for (let k = 0; k <= 36 * 4; k++) { const v = k / 4, X = px(v), big = k % 4 === 0; cx.fillStyle = '#1a1a1a'; cx.fillRect(X, Y - 40, 1.5, big ? 22 : k % 2 === 0 ? 14 : 9); if (big && v % 2 === 0) text(String(v), X, Y - 6, 13, '#1a1a1a', 'center', 800); }
+      cx.fillStyle = 'rgba(74,208,138,.5)'; cx.fillRect(px(want - .25), Y - 44, px(want + .25) - px(want - .25), 68); cx.fillStyle = P.gn; cx.fillRect(px(want) - 1, Y - 48, 2, 76);
+      const X = px(m.pos); cx.fillStyle = '#d6202a'; cx.beginPath(); cx.moveTo(X, Y - 46); cx.lineTo(X - 10, Y - 64); cx.lineTo(X + 10, Y - 64); cx.fill(); cx.fillRect(X - 1, Y - 46, 2, 70);
+      text(m.wait ? m.msg : (m.msg || 'Space stops the blade on the green line.'), W / 2, 400, 18, m.wait && m.res[m.res.length - 1] <= .25 ? P.gn : m.wait ? P.rd : P.mut, 'center', 700);
+      text(m.res.map(e => e <= .25 ? '✓' : '✗').join('  '), W / 2, 446, 24, P.ink, 'center', 900);
+    }
+    if (m.type === 'laser') {
+      panel(120, 110, W - 240, 400, P.sk); text("MISS DAISY  ·  PART " + Math.min(3, m.round + 1) + ' OF 3', W / 2, 140, 20, P.sk, 'center', 900);
+      const pos = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
+      ARROWS.forEach((a, i) => { const [dx, dy] = pos[a], X = W / 2 + dx * 90, Y = 320 + dy * 90, lit = m.lit === i; cx.fillStyle = lit ? P.or : '#2a2e3a'; if (lit) { cx.shadowColor = P.or; cx.shadowBlur = 24; } rr(X - 38, Y - 38, 76, 76, 14); cx.fill(); cx.shadowBlur = 0; cx.strokeStyle = P.sk; cx.lineWidth = 2; cx.stroke(); text(['▲', '▶', '▼', '◀'][i], X, Y + 2, 30, lit ? P.bg : P.sk, 'center', 900); });
+      text(m.phase === 'show' ? 'Watch Daisy...' : m.phase === 'input' ? 'Your turn: ' + m.idx + ' of ' + m.seq.length : m.phase === 'done' ? 'Parts cut!' : 'Nice.', W / 2, 470, 18, m.phase === 'input' ? P.or : P.mut, 'center', 800);
+      if (m.msg && m.phase !== 'show') text(m.msg, W / 2, 180, 14, P.mut, 'center', 700);
+    }
+    if (m.type === 'weld') {
+      panel(40, 110, W - 80, 420, P.or); text('WELD  ·  SEAM ' + Math.min(2, m.seam + 1) + ' OF 2', W / 2, 140, 20, P.or, 'center', 900);
+      cx.fillStyle = '#4a4f59'; cx.fillRect(100, 200, W - 200, 260); cx.fillStyle = '#5d6370'; cx.fillRect(100, 200, W - 200, 6);
+      cx.strokeStyle = '#1e2128'; cx.lineWidth = 5; cx.beginPath(); for (let x = 140; x <= 660; x += 6) { const y = seamY(x, m.seam); x === 140 ? cx.moveTo(x, y) : cx.lineTo(x, y); } cx.stroke();
+      for (const [x, y, on] of m.pts) { cx.fillStyle = on ? '#c8ccd2' : '#8a6a4a'; cx.beginPath(); cx.arc(x, y, on ? 5 : 4, 0, 7); cx.fill(); }
+      for (let i = 0; i < m.pts.length; i += 3) { const [x, y, on] = m.pts[i]; if (on) { cx.strokeStyle = 'rgba(0,0,0,.25)'; cx.lineWidth = 1; cx.beginPath(); cx.arc(x, y, 5, -1.2, 1.2); cx.stroke(); } }
+      for (const q of m.sparks) { cx.globalAlpha = q.t / .4; cx.fillStyle = Math.random() < .5 ? '#ffd23f' : P.or; cx.fillRect(q.x - 1, q.y - 1, 3, 3); } cx.globalAlpha = 1;
+      if (!m.wait) { cx.fillStyle = '#fff'; cx.shadowColor = '#9fe7ff'; cx.shadowBlur = keys.action ? 40 : 6; cx.beginPath(); cx.arc(m.tx, m.ty, keys.action ? 7 : 4, 0, 7); cx.fill(); cx.shadowBlur = 0; cx.strokeStyle = '#2a5fa0'; cx.lineWidth = 6; cx.beginPath(); cx.moveTo(m.tx + 6, m.ty - 6); cx.lineTo(m.tx + 40, m.ty - 50); cx.stroke(); }
+      const acc = m.total ? Math.round(m.good / m.total * 100) : 0; text(m.wait ? m.msg : 'On the seam: ' + acc + '%   (70% passes)', W / 2, 490, 17, m.wait ? (m.msg.startsWith('Good') ? P.gn : P.rd) : P.mut, 'center', 700);
+      if (m.msg && !m.wait) text(m.msg, W / 2, 176, 14, P.mut, 'center', 700);
+    }
+  }
+  g._world = W0; g._step = () => step(); g._target = target; g._interact = interact; g._mini = () => g.mini; g._seamY = seamY; g._days = RPG_DAYS; g._blocked = blocked; g._spawn = spawn; g._startMini = startMini;
+  return g;
+}
+
 const GAMES = [
+  { id: 'rpg', make: rpg, name: 'First Week at Gerarden', pitch: 'A top-down RPG: you are the new hire. Sweep, saw, run Daisy, weld and ship the big job by Friday, with the real crew.' },
   { id: 'sam', make: sam, name: 'Steel Toe Sam', pitch: 'Run, jump and stomp across the shop to the punch clock before quitting time. Shop vacs bite. PO crates hide coffee and hard hats.' },
   { id: 'forklift', make: forklift, name: 'Forklift Crossing', pitch: 'Drive a forklift and its pallet to the shipping dock, past golf carts, pallet jacks, other forklifts and a Roomba with a grudge. Ride the conveyors.' },
   { id: 'gusset', make: gusset, name: 'Flappy Gusset', pitch: 'A pigeon cut from 1/4" plate flaps through the I-beams. Every tenth beam passes QC.' },
@@ -1226,7 +1770,7 @@ function watch(list) {
     $('gWho').textContent = (pending.name || pending.id) + ' needs you'; $('gWhat').textContent = pending.waiting; $('gWait').hidden = false; $('gAnswer').focus();
   }
 }
-const KEYMAP = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', z: 'left', Z: 'left', '/': 'right', ' ': 'action', Enter: 'action' };
+const KEYMAP = { n: 'new', N: 'new', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', z: 'left', Z: 'left', '/': 'right', ' ': 'action', Enter: 'action' };
 addEventListener('keydown', e => {
   if (!ov || ov.hidden) return;
   if (e.key === 'Escape') { e.preventDefault(); return close(); }

@@ -26,7 +26,7 @@ No need to go back into the chat.
   flight-control terminal (Green, Amber, White); **Shop Floor**, an andon board you read across the room (Dark, Light);
   **Minimal**, plain cards (Dark, Light).
 - **Views:** Consoles, Tiles, List, and **Compact**: one line per console, More opens one. Full screen with F11.
-- **Waiting games**, while Claude works: Steel Toe Sam (a platformer: run to the punch clock), Forklift Crossing
+- **Waiting games**, while Claude works: First Week at Gerarden (a top-down RPG: the new hire's week in the real shop), Steel Toe Sam (a platformer: run to the punch clock), Forklift Crossing
   (drive the pallet to the dock), Flappy Gusset, Inbox Asteroids, Backlog Breaker and Night Shift Pinball. Originals,
   with jokes, and each game's keys shown under it. A game pauses the moment a project needs you, with Answer now.
 - **Light:** no frameworks, built-in fonts, decoration only while the window is in front, nothing sent anywhere
@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.5.0**: New game: First Week at Gerarden, a top-down RPG in the real shop with the real crew. Monday to Friday: broom, saw, Daisy, weld, ship it.
 - **2.4.1**: Pinball rebuilt so it plays properly: real flipper hits, a narrower drain, slingshots, outlanes and a one-way gate on the launch lane.
 - **2.4.0**: Every game plays better: sound effects (M to mute), title and pause screens, score pop-ups; new levels, enemies, power-ups and bosses across all seven games.
 - **2.3.0**: Dope Run, a 1980s-style buy-low, sell-high trading game; better graphics in every game (smooth movement, sparks, dust, screen shake, shadows, lights and depth).
