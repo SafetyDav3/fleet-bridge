@@ -75,12 +75,18 @@ it fades out after 20 minutes); `usage` ("out") with `usage_resets` (ISO); and f
 When you send a reply, Fleet writes `replies/<id>.json` in the status repo (or `<id>.reply.json` in the Drive folder):
 
 ```json
-{ "id": "website", "text": "Go with option B", "at": "2026-12-05T17:50:12Z", "from": "Fleet" }
+{ "id": "website", "text": "Go with option B\n\nand make the button blue", "at": "2026-12-05T17:50:40Z", "from": "Fleet",
+  "messages": [{ "text": "Go with option B", "at": "2026-12-05T17:50:12Z" }, { "text": "and make the button blue", "at": "2026-12-05T17:50:40Z" }] }
 ```
 
-The project's Claude reads it before each status post while it works. When it stops to wait on you, a Claude that can
-schedule a message back into its own conversation books check-ins (2, 5, 10, 15 minutes, then every 30) and posts
-`listening: true` and `next_check`. When a reply arrives it sets `reply_seen` to the reply's `at` and carries on.
+Every message Claude has not read yet is kept, oldest first: `messages` lists them, `text` holds them all, and `at`
+is the newest. Messages at or before the project's `reply_seen` are dropped the next time you reply.
+
+The project's Claude reads it before each status post while it works, and acts on every message newer than its
+`reply_seen`, in order. When it stops to wait on you, a Claude that can schedule a message back into its own
+conversation books check-ins (1, 3, 5, 8, 12, 16, 20, 25 and 30 minutes, then every 10 minutes for two hours, then
+every 30) and posts `listening: true` and `next_check`. When a reply arrives it sets `reply_seen` to the reply's `at`
+and carries on.
 
 ## Build and test
 
@@ -92,16 +98,20 @@ npm run dist    # build the Windows installer
 ```
 
 `test/alerts.test.js` drives the alert logic (notify, sound, remind, snooze, quiet hours, phone push, alert clicks)
-against a fake clock. `test/window.test.js` opens the real window with hostile status files (nothing in a report ever
-runs as code) and checks the views, the project screens, the Reply box and Options.
+against a fake clock. `test/data.test.js` covers what keeps or deletes data: replies (every unread one kept), the
+startup tidy-up, the Drive tidy-up, saved settings, the saved sign-in, the update checksum and who may use the bridge,
+against a GitHub repo kept in memory. `test/window.test.js` opens the real window with hostile status files (nothing
+in a report ever runs as code) and checks the views, the project screens, the Reply box and Options.
 
-Every push to `main` runs the tests on Windows. When `version` in `package.json` has no release yet, the same job
-builds the installer and publishes release `v<version>`.
+Every push to `main` runs the tests on Windows. Releasing is a deliberate step: bump `version` in `package.json`, add
+its line under Versions, push, then push the tag `v<version>`. The tag's run tests again, builds the installer and
+publishes release `v<version>`. Fleet installs an update only when its sha256 matches the release's.
 
 ## Versions
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **1.10.0**: Replies sent close together are all kept until Claude reads them, and Fleet says plainly when it cannot reach your projects. Also: a start with GitHub down no longer forgets the alerts you closed; the Drive tidy-up only removes Drive's own duplicate copies; updates need a matching checksum; the windows only ever show Fleet's own pages; readable contrast in every theme; Supercar has its own words; settings are saved safely.
 - **1.9.4**: The away-team list fills all the height the console already has, down to the footer, and scrolls inside it; it never makes the console taller.
 - **1.9.3**: The radar no longer overlaps the away-team list. A long list keeps the card its size: it scrolls, shows the working helpers, and finished ones fade off the top.
 - **1.9.2**: Mark complete (Alerts tab) for work that finished without its Claude saying so: done on this PC until the project reports again.

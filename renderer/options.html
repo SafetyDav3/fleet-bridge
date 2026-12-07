@@ -11,7 +11,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
 .hd{display:grid;grid-template-columns:70px 1fr;gap:6px;padding:12px 12px 0}
 .hd .e{background:var(--or);border-radius:24px 0 0 24px;height:46px}
-.hd .b{background:var(--li);border-radius:0 24px 24px 0;color:var(--bg);font:700 22px Antonio,'Arial Narrow',sans-serif;letter-spacing:1.5px;text-transform:uppercase;display:flex;align-items:center;padding:0 16px}
+.hd h1{margin:0}.hd .b{background:var(--li);border-radius:0 24px 24px 0;color:var(--bg);font:700 22px Antonio,'Arial Narrow',sans-serif;letter-spacing:1.5px;text-transform:uppercase;display:flex;align-items:center;padding:0 16px}
 main{padding:14px 20px 20px}
 h2{font:700 13px Antonio,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:var(--sk);margin:16px 0 6px}
 label.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;background:var(--pn);border:1px solid var(--ln);border-radius:10px;margin-bottom:6px;cursor:pointer;min-height:44px}
@@ -32,7 +32,7 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
 </style>
 </head>
 <body>
-<div class="hd"><div class="e"></div><div class="b">Options</div></div>
+<header class="hd"><div class="e"></div><h1 class="b">Options</h1></header>
 <main>
   <h2>Window</h2>
   <label class="row"><span>Start with Windows<small>Opens quietly in the tray when you sign in.</small></span><input type="checkbox" id="startWithWindows"></label>

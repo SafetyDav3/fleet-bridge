@@ -24,7 +24,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .hd .bar{background:var(--li);border-radius:0 6px 6px 0;display:flex;align-items:center;padding:0 16px;color:var(--bg);font-weight:700;font-size:clamp(18px,2.4vw,30px);gap:14px;flex-wrap:wrap}
 .hd .bar small{font-size:13px;font-weight:600;opacity:.85}
 .hd .clk{background:var(--sk);color:var(--bg);border-radius:6px 28px 28px 6px;padding:6px 20px;display:flex;flex-direction:column;justify-content:center;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.hd .clk b{font-size:24px;line-height:1}.hd .clk span{font-size:11px}
+.hd .clk b{font-size:24px;line-height:1}.hd .clk span{font-size:12px}
 #alert{display:none;margin:0 0 14px;flex-direction:column;gap:6px}
 #alert .al{display:flex;align-items:center;gap:12px;border-radius:30px;background:var(--rd);color:#fff;padding:10px 10px 10px 22px;font-weight:700;font-size:19px;position:relative}
 #alert .al span{flex:1}
@@ -62,7 +62,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .sg{flex:1;height:16px;border-radius:3px;border:1px solid var(--ln);background:var(--pn)}
 .sg.on{background:var(--or);border-color:var(--or)}
 .pct{font-size:12px;color:var(--mut);text-align:right;margin-bottom:8px}
-.st{display:flex;gap:4px;font-size:11px;margin-bottom:10px;flex-wrap:wrap}
+.st{display:flex;gap:4px;font-size:12px;margin-bottom:10px;flex-wrap:wrap}
 .st span{flex:1 1 60px;text-align:center;padding:4px 2px;border-radius:10px;border:1px solid var(--ln);color:var(--mut)}
 .st .dn{color:var(--gn);border-color:rgba(126,224,138,.4)}
 .st .nw{color:var(--or);border-color:var(--or)}
@@ -85,7 +85,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .ft{margin-top:10px;font-size:14px;font-weight:700;color:var(--gn)}
 .ft.w{color:#fff;background:var(--rd);border-radius:10px;padding:9px 12px;font-size:16px;text-transform:none;letter-spacing:.3px}
 .ft.s{color:#f3c55a}
-.upd{font-size:11px;color:var(--mut);margin-top:6px;text-transform:none;letter-spacing:.3px}
+.upd{font-size:12px;color:var(--mut);margin-top:6px;text-transform:none;letter-spacing:.3px}
 .con.fin{opacity:.55;transition:opacity 2s}.pop{position:absolute;top:10px;right:12px;cursor:pointer;font:600 11px Antonio,sans-serif;letter-spacing:1px;color:var(--sk);text-decoration:none;border:1px solid var(--ln);border-radius:12px;padding:3px 9px;background:var(--pn)}.pop:hover{border-color:var(--sk)}
 #doneBar{margin-top:16px;font-size:13px;color:var(--mut)}#doneBar button{font:600 13px Antonio,sans-serif;letter-spacing:1px;text-transform:uppercase;background:var(--pn);color:var(--sk);border:1px solid var(--ln);border-radius:14px;padding:6px 14px;cursor:pointer;min-height:34px}
 .empty{padding:40px 20px;text-align:center;color:var(--mut);border:1px dashed var(--ln);border-radius:18px;background:var(--card)}
@@ -106,13 +106,13 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-motion=off] *{animation:none!important}
 /* toolbar chips */
 .tbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:-4px 0 14px}
-.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.grp>span{font-size:11px;color:var(--mut);margin-right:4px}
+.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.grp>span{font-size:12px;color:var(--mut);margin-right:4px}
 .chip{font:600 13px Antonio,'Arial Narrow',sans-serif;letter-spacing:1px;text-transform:uppercase;border:1px solid var(--ln);background:var(--pn);color:var(--ink);border-radius:16px;padding:6px 12px;min-height:34px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--sk);border-color:var(--sk);color:var(--on)}
 .chip:hover,.chip:focus-visible{outline:2px solid var(--sk);outline-offset:1px}
 :root[data-theme=minimal] .chip,:root[data-theme=minimal] .btn{font-family:system-ui,sans-serif;text-transform:none;letter-spacing:0}
 .btn{color:var(--on)}
-.hd .clk em{font-style:normal;font-size:10px;opacity:.85}
+.hd .clk em{font-style:normal;font-size:12px;opacity:.85}
 /* close */
 .x{position:absolute;top:8px;right:10px;z-index:2;width:28px;height:28px;border-radius:50%;border:1px solid var(--ln);background:var(--pn);color:var(--mut);font:700 15px/1 system-ui,sans-serif;cursor:pointer}
 .x:hover,.x:focus-visible{color:var(--ink);border-color:var(--rd);outline:none}
@@ -134,11 +134,11 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .row{position:relative;display:grid;grid-template-columns:14px minmax(120px,1.1fr) minmax(140px,2fr) minmax(90px,1fr) 92px 110px 34px;gap:12px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px 10px 8px 12px;cursor:pointer;min-height:50px}
 .row.wait{border-color:var(--rd);box-shadow:0 0 18px rgba(255,91,79,.3)}.row.fin{opacity:.55}.row.stale{filter:saturate(.5)}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--gn)}.dot.w{background:var(--rd);animation:blink .9s steps(2,jump-none) infinite}.dot.s{background:#f3c55a}.dot.d{background:var(--rd)}
-.row .nm{font-weight:700;font-size:15px}.row .nm small{display:block;font-size:11px;color:var(--mut);font-weight:400}
+.row .nm{font-weight:700;font-size:15px}.row .nm small{display:block;font-size:12px;color:var(--mut);font-weight:400}
 .row .sp{font-size:14px;color:var(--or);text-transform:none;letter-spacing:.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .sp.w{color:var(--rd)}
 .row .ce{font-size:18px;color:var(--sk);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.row .lr{font-size:11px;color:var(--mut);text-align:right;text-transform:none;letter-spacing:.2px}
+.row .lr{font-size:12px;color:var(--mut);text-align:right;text-transform:none;letter-spacing:.2px}
 .row .x{position:static}
 @media(max-width:760px){.row{grid-template-columns:12px minmax(0,1fr) 80px 34px}.row .bc,.row .lr,.row .sp{display:none}}
 /* hidden panel */
@@ -192,7 +192,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .ptabs .chip[aria-selected=true]{background:var(--or);color:var(--on,#05060c);border-color:var(--or)}.ptabs .bl{color:var(--rd)}
 #decks.off,#decks.off~#doneBar,#decks.off~#hidBar{display:none}
 .pane{display:none;max-width:1180px;margin:0 auto;background:var(--card,var(--pn));border-radius:18px;padding:20px 24px;border:2px solid var(--ln)}.pane.on{display:block}
-.pane .ph{margin-bottom:12px}.pane h3{font-size:15px;color:var(--mut);margin:18px 0 8px;letter-spacing:1.6px}
+.pane .ph{margin-bottom:12px}.pane h2.ph2,.pane h3{font-size:15px;color:var(--mut);margin:18px 0 8px;letter-spacing:1.6px}
 .pane .pq{border-radius:14px;padding:12px 16px;font-size:19px;font-weight:700;margin:0 0 10px}.pane .pq.w{background:var(--rd);color:#fff}
 .pane .phow,.pane p{text-transform:none;letter-spacing:.3px;color:var(--mut);font-size:15px;margin:6px 0 12px}.pane p b{color:var(--ink)}
 .pane textarea{width:100%;min-height:120px;resize:vertical;background:var(--bg);color:var(--ink);border:2px solid var(--ln);border-radius:12px;padding:12px 14px;font:16px/1.45 system-ui,'Segoe UI',sans-serif;text-transform:none;letter-spacing:0}
@@ -242,20 +242,42 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 @keyframes glow{50%{box-shadow:0 0 0 3px rgba(255,91,79,.5),0 0 60px rgba(255,91,79,.6)}}
 @media(max-width:600px){.hd{grid-template-columns:40px 1fr}.hd .clk{grid-column:1/-1;border-radius:6px 20px 20px 6px}.con{grid-template-columns:70px minmax(0,1fr)}.crew{grid-template-columns:auto minmax(0,1fr)}.crew svg{width:72px;height:72px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+/* Contrast (WCAG 2.2 AA): small words at 4.5:1 or better in every theme, checked with axe. --rd stays the accent;
+   --rdf is the deeper red behind white words. Daylight's colours are one step darker so white words read on them. */
+:root{--rdf:#d32f2f}
+:root[data-theme=daylight]{--or:#b3560a;--li:#7a4cb7;--sk:#2a62c4;--gn:#1d7a34;--rdf:#c62828}
+:root[data-theme=supercar]{--rdf:#d0201a}
+#alert .al,.ft.w,.tmsg.w,.r,:root[data-theme=supercar] .pl.r,:root[data-theme=supercar] .btn.or{background:var(--rdf)}
+:root[data-theme=supercar] .btn.or{border-color:var(--rdf)}
+.ob,#alert .ab[data-chat]{color:var(--rdf)}
+:root[data-theme=daylight] .pl,:root[data-theme=daylight] .btn.or,:root[data-theme=daylight] .hd .bar,:root[data-theme=daylight] .hd .clk,:root[data-theme=daylight] #cnt,:root[data-theme=daylight] #sdt,:root[data-theme=daylight] #bld{color:#fff}
+:root[data-theme=daylight] .pl.y{color:#17181f}
+:root[data-theme=minimal] .pl.b,:root[data-theme=minimal] #deck2 b{color:var(--ink)}
+:root[data-theme=supercar] #bld{color:#ff8a80}
+/* finished work fades by colour, not by see-through, so its words stay readable */
+.con.fin,.tile.fin,.row.fin{opacity:.9;filter:grayscale(.65)}
+.hd h1{font:inherit;margin:0;letter-spacing:inherit}
+:root[data-theme=daylight] .hd .bar small,:root[data-theme=daylight] .hd .clk span,:root[data-theme=daylight] .hd .clk em{opacity:1}
+#note.down{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;border:2px solid #f3c55a;border-radius:14px;background:var(--pn);color:var(--ink);font-size:15px}
+#note.down b{font-weight:700}#note.down .nb{display:flex;gap:8px;margin-left:auto}
+:root[data-theme=daylight] #note.down{border-color:#9a6100}
+:root[data-theme=daylight] .con.fin,:root[data-theme=daylight] .tile.fin,:root[data-theme=daylight] .row.fin{opacity:1}
+:root[data-theme=supercar] #deck1 b{background:var(--rdf)}
 </style>
 </head>
 <body>
-<canvas id="sky"></canvas>
+<canvas id="sky" aria-hidden="true"></canvas>
 <div class="wrap">
-  <div class="hd">
+  <header class="hd">
     <div class="elb"></div>
-    <div class="bar"><span id="ttl">Fleet // Bridge status</span> <small id="cnt">Connecting to subspace relay…</small></div>
+    <div class="bar"><h1 id="ttl">Fleet // Bridge status</h1> <small id="cnt">Connecting to subspace relay…</small></div>
     <div class="clk"><b id="clk">--:--</b><span id="sdt">Stardate</span><em id="bld"></em></div>
-  </div>
-  <div class="tbar">
+  </header>
+  <nav class="tbar" aria-label="Views and tools">
     <div class="grp" role="group" aria-label="View"><span>View</span><button class="chip" data-view="consoles">Consoles</button><button class="chip" data-view="tiles">Tiles</button><button class="chip" data-view="list">List</button></div>
     <div class="tools" id="tools"></div>
-  </div>
+  </nav>
+  <main id="main">
   <div class="back" id="back"><button class="btn gh" id="backBtn">← All consoles</button><div class="ptabs" id="ptabs" role="tablist" aria-label="Project screen"></div></div>
   <div id="power" class="warp" role="status"></div>
   <div id="upd" class="upd-bar" role="status"></div>
@@ -270,6 +292,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
   <div id="pane" class="pane" role="tabpanel"></div>
   <div id="doneBar"></div>
   <div id="hidBar"></div>
+  </main>
 </div>
 <script src="sound.js"></script>
 <script src="app.js"></script>

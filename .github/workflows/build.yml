@@ -1,9 +1,12 @@
-# On every push to main: run the tests on Windows. When package.json carries a version that has no release yet,
-# build the installer and publish it as a GitHub release. The app finds it there and offers "Update now".
+# On every push to main: run the tests on Windows. A release is a deliberate step: push a tag v<version> (the
+# version in package.json) and this builds the installer and publishes it as a GitHub release, after the tests
+# pass. The app finds it there and offers "Update now". A push to main alone never ships anything.
+# Actions are pinned to a commit, not a tag, so a moved tag cannot change what runs here.
 name: Test and release
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths-ignore: ['status/**', 'replies/**']   # status reports and replies don't need a build
   workflow_dispatch:
 permissions:
@@ -13,23 +16,25 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
         with: { fetch-depth: 0 }   # the build number is the commit count
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5.0.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
-      - name: Is this version released yet?
+      - name: Is this a release tag for a version not yet released?
         id: v
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           v=$(node -p "require('./package.json').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "v$v" >/dev/null 2>&1; then echo "released=1" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.v.outputs.released != '1'
+          if [ "${GITHUB_REF_NAME}" != "v$v" ]; then echo "The tag ${GITHUB_REF_NAME} does not match package.json ($v)."; exit 1; fi
+          if gh release view "v$v" >/dev/null 2>&1; then echo "released=1" >> "$GITHUB_OUTPUT"; else echo "release=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.release == '1'
         run: npm run dist
-      - if: steps.v.outputs.released != '1'
+      - if: steps.v.outputs.release == '1'
         name: Publish the installer
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -38,4 +43,4 @@ jobs:
           # the first line of release notes is what Fleet shows on its Update now bar: take it from the README's Versions list
           line=$(grep -m1 -F -- "- **$v**:" README.md | sed "s/^- \*\*$v\*\*: *//" || true)
           printf '%s\n\nBuilt from %s after the tests passed. Fleet offers it as Update now; or download the installer and double-click it.\n' "${line:-Fleet $v}" "$(git rev-parse --short HEAD)" > notes.txt
-          gh release create "v$v" dist/*Setup*.exe --title "Fleet bridge status $v" --notes-file notes.txt
+          gh release create "v$v" dist/*Setup*.exe --verify-tag --title "Fleet bridge status $v" --notes-file notes.txt

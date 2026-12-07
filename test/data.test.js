@@ -1,0 +1,169 @@
+// The parts of Fleet that keep or delete data: replies, the startup tidy-up, the Drive tidy-up, saving settings,
+// the saved sign-in, the update check and who may use the bridge. Drives main.js with a stand-in for Electron,
+// the GitHub CLI and a GitHub repo kept in memory. Nothing touches the network.
+// Run: node test/data.test.js
+const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), assert = require('assert'), crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-data-'));
+const userData = path.join(tmp, 'userData'), home = path.join(tmp, 'home');
+const autoDrive = path.join(home, 'My Drive', 'Fleet status');   // where Fleet finds the Drive folder by itself
+fs.mkdirSync(userData, { recursive: true }); fs.mkdirSync(autoDrive, { recursive: true });
+process.env.HOME = home; process.env.USERPROFILE = home;
+
+// ---- a GitHub repo in memory ----
+const repo = {};            // path -> { text, sha }
+let ghDown = false, refuseAll = false;
+const sha = t => crypto.createHash('sha1').update(t).digest('hex');
+const put = (p, text) => { repo[p] = { text, sha: sha(text) }; };
+const res = (status, body, raw) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null },
+  json: async () => body, text: async () => (raw != null ? raw : JSON.stringify(body)) });
+async function fakeFetch(url, o = {}) {
+  const m = String(url).match(/^https:\/\/api\.github\.com\/repos\/o\/r\/contents\/([^?]*)/);
+  if (!m) return res(404, { message: 'Not Found' });
+  if (refuseAll) return res(401, { message: 'Bad credentials' });
+  const p = decodeURIComponent(m[1]), method = o.method || 'GET';
+  if (p === 'status') { if (ghDown) throw new Error('getaddrinfo ENOTFOUND api.github.com');
+    return res(200, Object.keys(repo).filter(k => /^status\/[^/]+\.json$/.test(k)).map(k => ({ name: k.slice(7), sha: repo[k].sha }))); }
+  if (method === 'GET') {
+    if (!repo[p]) return res(404, { message: 'Not Found' });
+    if (/raw/.test(o.headers && o.headers.Accept)) return res(200, null, repo[p].text);
+    return res(200, { sha: repo[p].sha, content: Buffer.from(repo[p].text).toString('base64') });
+  }
+  if (method === 'PUT') {
+    const b = JSON.parse(o.body);
+    if (repo[p] && b.sha !== repo[p].sha) return res(409, { message: 'conflict' });
+    if (!repo[p] && b.sha) return res(422, { message: 'sha given for a new file' });
+    put(p, Buffer.from(b.content, 'base64').toString('utf8'));
+    return res(200, {});
+  }
+  return res(404, {});
+}
+
+// ---- a stand-in for Electron and the GitHub CLI ----
+const handlers = {}, listeners = {};
+let cliWorks = true;
+const electron = {
+  app: { getPath: () => userData, getVersion: () => '1.10.0', isPackaged: false, setLoginItemSettings() {}, commandLine: { appendSwitch() {} },
+    requestSingleInstanceLock: () => false, getApplicationNameForProtocol: () => '', on() {}, setAppUserModelId() {}, whenReady: () => ({ then() {} }), quit() {} },
+  BrowserWindow: function () { return null; }, Tray: function () { return {}; }, Menu: { buildFromTemplate: () => ({}) },
+  Notification: Object.assign(function () { return { on() {}, show() {} }; }, { isSupported: () => false }),
+  ipcMain: { handle: (ch, f) => { handlers[ch] = f; }, on: (ch, f) => { listeners[ch] = f; } },
+  nativeImage: { createFromPath: () => ({}) }, shell: { openExternal: async () => {} }, screen: { getAllDisplays: () => [] }, clipboard: { writeText() {} },
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: t => Buffer.from('enc:' + t), decryptString: b => String(b).slice(4) },
+  net: { fetch: fakeFetch },
+};
+const childProcess = { ...require('child_process'),
+  execFile: (cmd, args, opts, cb) => { if (/gh(\.exe)?$/.test(cmd) && args[0] === 'auth') return cliWorks ? cb(null, 'gho_fromcli\n', '') : cb(new Error('gh: not found'), '', 'gh: not found'); cb(new Error('not here'), '', ''); },
+  spawn: () => ({ unref() {} }) };
+const load = Module._load;
+Module._load = (r, ...a) => (r === 'electron' ? electron : r === 'child_process' ? childProcess : load(r, ...a));
+const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') + `
+module.exports = { pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
+  acked: () => acked, setAcked: a => { acked = a; }, marked: () => marked, setMarked: m => { marked = m; }, tokenFile, resetToken: () => { token = ''; } };`;
+const m = new Module(path.join(ROOT, 'main.js'));
+m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
+const M = m.exports, S = M.settings();
+S.checkUpdates = false;
+
+const fleet = { senderFrame: { url: 'file:///C:/Users/x/AppData/Local/Programs/Fleet%20bridge%20status/resources/app.asar/renderer/index.html#bench/reply' } };
+const stranger = { senderFrame: { url: 'https://example.com/' } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let passed = 0;
+const ok = (cond, what) => { assert.ok(cond, what); passed++; };
+const iso = (minsAgo = 0) => new Date(Date.now() - minsAgo * 60000).toISOString();
+const json = o => JSON.stringify(o, null, 2);
+
+(async () => {
+  // ---- the bridge answers only Fleet's own pages ----
+  ok(M.ownPage(fleet.senderFrame.url), 'Fleet\'s window page is its own');
+  ok(M.ownPage('file:///home/x/fleet/renderer/options.html'), 'the Options page is its own');
+  ok(!M.ownPage('https://example.com/renderer/index.html') && !M.ownPage('file:///C:/evil.html'), 'a web page or another file is not');
+  await assert.rejects(() => handlers['send-reply'](stranger, 'bench', 'hi'), /not a Fleet page/); passed++;
+
+  // ---- BUG-01: a second reply before Claude reads the first keeps both ----
+  S.repo = 'o/r';
+  const bench = { id: 'bench', name: 'Bench', updated: iso(1), reply_seen: '' };
+  M.setProjects([bench]);
+  let r = await handlers['send-reply'](fleet, 'bench', 'Go with option B');
+  ok(r.ok && r.saved === 'github', 'first reply saved to GitHub');
+  await sleep(5);
+  r = await handlers['send-reply'](fleet, 'bench', 'and make the button blue');
+  let rec = JSON.parse(repo['replies/bench.json'].text);
+  ok(rec.messages.length === 2 && rec.messages[0].text === 'Go with option B', 'both replies are kept, oldest first');
+  ok(rec.text === 'Go with option B\n\nand make the button blue' && rec.at === rec.messages[1].at, '`text` carries both, `at` is the newest');
+  // Claude read the first two (reply_seen = the newest it saw): the next reply stands alone
+  bench.reply_seen = rec.at; await sleep(5);
+  await handlers['send-reply'](fleet, 'bench', 'Ship it');
+  rec = JSON.parse(repo['replies/bench.json'].text);
+  ok(rec.messages.length === 1 && rec.text === 'Ship it', 'replies Claude has read are dropped');
+  // a reply file from an older Fleet (no messages list) still counts as one unread message
+  put('replies/bench.json', json({ id: 'bench', text: 'Old style', at: iso(0), from: 'Fleet' })); bench.reply_seen = ''; await sleep(5);
+  await handlers['send-reply'](fleet, 'bench', 'New style');
+  rec = JSON.parse(repo['replies/bench.json'].text);
+  ok(rec.messages.map(x => x.text).join('|') === 'Old style|New style', 'an old single reply is carried into the list');
+  // GitHub not set up: the Drive folder keeps the list the same way
+  S.repo = ''; bench.reply_seen = '';
+  await handlers['send-reply'](fleet, 'bench', 'One'); await sleep(5);
+  r = await handlers['send-reply'](fleet, 'bench', 'Two');
+  rec = JSON.parse(fs.readFileSync(path.join(autoDrive, 'bench.reply.json'), 'utf8'));
+  ok(r.saved === 'drive' && rec.messages.length === 2, 'Drive replies keep every unread message too');
+  // an id Fleet cannot write a reply file for says why
+  M.setProjects([{ id: 'Bench_2', updated: iso(1) }]);
+  r = await handlers['send-reply'](fleet, 'Bench_2', 'hi');
+  ok(!r.ok && /a-z, 0-9 and -/.test(r.error), 'a bad id is explained, not "not reporting"');
+
+  // ---- BUG-03: the Drive tidy-up removes only Drive's own duplicate copies ----
+  for (const f of fs.readdirSync(autoDrive)) fs.unlinkSync(path.join(autoDrive, f));
+  fs.writeFileSync(path.join(autoDrive, 'woodbench.json'), json({ id: 'woodbench', updated: iso(1) }));
+  fs.writeFileSync(path.join(autoDrive, 'woodbench (1).json'), json({ id: 'woodbench', updated: iso(30) }));
+  fs.writeFileSync(path.join(autoDrive, 'alpha.json'), json({ id: 'shared', updated: iso(1) }));
+  fs.writeFileSync(path.join(autoDrive, 'beta.json'), json({ id: 'shared', updated: iso(20) }));
+  S.driveFolder = '';
+  let d = M.driveDocs();
+  let left = fs.readdirSync(autoDrive).sort().join('|');
+  ok(d.dir === autoDrive && left === 'alpha.json|beta.json|woodbench.json', 'only "woodbench (1).json" was tidied up (' + left + ')');
+  const own = path.join(tmp, 'my-folder'); fs.mkdirSync(own);
+  fs.writeFileSync(path.join(own, 'data.json'), json({ updated: iso(1) }));
+  fs.writeFileSync(path.join(own, 'data (1).json'), json({ updated: iso(30) }));
+  S.driveFolder = own; M.driveDocs();
+  ok(fs.readdirSync(own).length === 2, 'nothing is deleted in a folder set by hand in Options');
+  S.driveFolder = '';
+
+  // ---- BUG-02: a start with GitHub down does not forget what you closed ----
+  for (const f of fs.readdirSync(autoDrive)) fs.unlinkSync(path.join(autoDrive, f));
+  fs.writeFileSync(path.join(autoDrive, 'drv.json'), json({ id: 'drv', updated: iso(1) }));
+  put('status/gh1.json', json({ id: 'gh1', updated: iso(1), waiting: 'Pick one' }));
+  S.repo = 'o/r'; M.setAcked({ gh1: 'Pick one' }); M.setMarked({ gh1: 'x' });
+  ghDown = true; await M.pollOnce();
+  ok(M.acked().gh1 === 'Pick one' && M.marked().gh1 === 'x', 'GitHub down at start: closed alerts and marks are kept');
+  ghDown = false; await M.pollOnce();
+  ok(M.acked().gh1 === 'Pick one', 'GitHub back: still kept, the project is there');
+  delete repo['status/gh1.json']; await M.pollOnce();
+  ok(!('gh1' in M.acked()), 'a project that is really gone is tidied up');
+
+  // ---- CODE-03: a refused sign-in does not throw away the saved token ----
+  fs.writeFileSync(M.tokenFile(), Buffer.from('enc:github_pat_saved'));
+  M.resetToken(); refuseAll = true; cliWorks = false;
+  await assert.rejects(() => M.api('repos/o/r/contents/status?ref=main'));
+  ok(fs.existsSync(M.tokenFile()), 'the saved token is still there after a 401 with no GitHub CLI');
+  refuseAll = false; cliWorks = true;
+
+  // ---- SEC-02: an installer runs only with a matching checksum ----
+  const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(1.2e6)]);
+  const good = 'sha256:' + crypto.createHash('sha256').update(exe).digest('hex');
+  assert.throws(() => M.checkInstaller(exe, ''), /no checksum/);
+  assert.throws(() => M.checkInstaller(exe, 'sha256:' + '0'.repeat(64)), /does not match/);
+  assert.throws(() => M.checkInstaller(Buffer.from('hello'), good), /not an installer/);
+  M.checkInstaller(exe, good);
+  passed++;
+
+  // ---- CODE-02: settings are swapped in whole ----
+  const f = path.join(tmp, 'settings.json');
+  M.writeSafe(f, '{"a":1}'); M.writeSafe(f, '{"a":2}');
+  ok(JSON.parse(fs.readFileSync(f, 'utf8')).a === 2 && !fs.existsSync(f + '.tmp'), 'the new file replaces the old one and no .tmp is left');
+
+  console.log('data: ' + passed + ' checks passed');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  process.exit(0);
+})().catch(e => { console.error('FAIL: ' + (e && e.stack || e)); process.exit(1); });

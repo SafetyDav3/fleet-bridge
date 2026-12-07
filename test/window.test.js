@@ -130,6 +130,25 @@ async function run() {
   await js(`window.__push(${JSON.stringify({ ...payload, justUpdated: { from: '1.6.0', to: '1.7.0' } })})`); await new Promise(r => setTimeout(r, 100));
   check(/Updated to Fleet 1\.7\.0/.test(await js(`document.getElementById('upd').textContent`)), 'the window says it was updated');
 
+  // the feed is down: a plain banner with Open Options and Try again, never "No operations reporting"
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [], feed: { ok: false, at: 0, error: 'Not signed in to GitHub on this PC.' } })})`); await new Promise(r => setTimeout(r, 150));
+  const down = await js(`[document.getElementById('note').className, !!document.querySelector('#note [data-opts]'), !!document.querySelector('#note [data-retry]'), document.getElementById('grid').textContent]`);
+  check(down[0] === 'down' && down[1] && down[2] && !/No operations reporting/.test(down[3]), 'feed down: a banner with Open Options and Try again (' + down[0] + ' | ' + down[3] + ')');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
+  check((await js(`document.getElementById('note').className`)) === '', 'feed back: the banner goes');
+
+  // no empty, unnamed buttons; a card at 100% that never said done is not shown as finished
+  check((await js(`[...document.querySelectorAll('button')].filter(b => b.offsetParent && !(b.textContent.trim() || b.getAttribute('aria-label') || b.title)).length`)) === 0, 'every visible button has a name');
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [{ id: 'full', name: 'Full', step: 'Releasing', pct: 100, updated: new Date().toISOString() }] })})`); await new Promise(r => setTimeout(r, 150));
+  check((await js(`document.querySelector('.con[data-id="full"] .eta').classList.contains('fin')`)) === false, 'pct 100 without done is not shown as Complete');
+
+  // Supercar has its own words; the bridge keeps its own
+  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'supercar' } })})`); await new Promise(r => setTimeout(r, 150));
+  const car = await js(`document.getElementById('decks').textContent + ' ' + document.getElementById('ttl').textContent`);
+  check(/Telemetry/.test(car) && /Cockpit/.test(car) && !/Bridge status|Away team/.test(car), 'Supercar speaks pit wall, not bridge');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
+  check(/Bridge status/.test(await js(`document.getElementById('decks').textContent`)), 'the bridge keeps its words');
+
   check(errors.length === 0, 'no errors in the main window: ' + errors.join(' | '));
 
   const o = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, 'stub-preload.js'), contextIsolation: false, sandbox: false } });

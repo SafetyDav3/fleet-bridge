@@ -6,10 +6,15 @@ let STALE_MIN=45, DOWN_MIN=120, FADE_MIN=20;
 let showDone=false;
 let marked={};
 const isMarked=p=>Object.prototype.hasOwnProperty.call(marked,p.id)&&marked[p.id]===String(p.updated||'');
-const isDone=p=>p.done===true||isMarked(p)||(Number(p.pct)>=100&&!p.building&&!p.waiting);
+// finished = the report says done, or you marked it complete: the same rule the app uses for its finished chime
+const isDone=p=>p.done===true||isMarked(p);
 const gone=p=>isDone(p)&&(Date.now()-(Date.parse(p.updated)||0))/60000>FADE_MIN;
 let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, powerSet=false, justUpdated=null, sound=true;
 const powerOut=()=>!!(power&&power.until>Date.now());
+// The words follow the theme: a starship bridge, or a supercar's pit wall.
+const WORDS={bridge:{status:'Bridge status',eta:'Warp to live',log:"Captain's log",crew:'Away team',none:'No away team deployed',deck1:'Engineering decks',deck2:'Science and operations',title:'Fleet // Bridge status'},
+ supercar:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit'}};
+const wd=k=>(theme==='supercar'?WORDS.supercar:WORDS.bridge)[k];
 const isCode=p=>p.kind==='code'||(p.kind!=='chat'&&/^https:\/\/claude\.ai\/code\//.test(String(p.chat||'')));
 const chatOf=p=>typeof p.chat==='string'&&/^https:\/\/claude\.ai\//.test(p.chat)?p.chat:'';
 const isSnoozed=p=>{const z=snoozed[p.id];return !!(z&&z.text===String(p.waiting||'')&&z.until>Date.now())};
@@ -64,7 +69,7 @@ function card(p){
   const ws=Array.isArray(p.workers)?p.workers:[];
   const blips=ws.map((w,i)=>{const h=hash(w.name+i),a=(h%360)*Math.PI/180,r=14+(h%28);return '<circle cx="'+(50+r*Math.cos(a)).toFixed(1)+'" cy="'+(50+r*Math.sin(a)).toFixed(1)+'" r="4" fill="'+(w.state==='done'?'#5d6b62':'#7ee08a')+'"'+(w.state==='done'?'':' class="bl"')+'/>'}).join('');
   // finished helpers first, working ones last: the list sits scrolled to the bottom, so the live ones show and the done ones fade off the top
-  const crew=ws.length?[...ws.filter(w=>w.state==='done'),...ws.filter(w=>w.state!=='done')].map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">No away team deployed</div>';
+  const crew=ws.length?[...ws.filter(w=>w.state==='done'),...ws.filter(w=>w.state!=='done')].map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">'+wd('none')+'</div>';
   const linkLbl=ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
   const upd=Date.parse(p.updated);
   let ft;
@@ -83,11 +88,11 @@ function card(p){
     '<button class="pl '+linkCls+'" data-d="link">'+linkLbl+'</button>'+
     (wait?'<button class="pl r bl" data-d="wait">INPUT REQ</button>':'')+
     ((history[p.id]||[]).length>1?'<button class="pl c" data-d="hist">LOG '+history[p.id].length+'</button>':'')+
-    '<button class="pl a fill" data-d="code">'+esc(p.code||'')+'</button>'+
+    (p.code?'<button class="pl a fill" data-d="code">'+esc(p.code)+'</button>':'<div class="pl a fill" aria-hidden="true"></div>')+
    '</div>'+
    '<div class="main">'+
-    '<div class="top"><div><div class="sub">'+esc(p.name||p.id)+' // Bridge status</div><div class="ttl">'+esc(p.step||'Standing by')+'</div></div>'+
-    '<div><div class="sub" style="text-align:right">'+esc(p.eta_label||'Warp to live')+'</div>'+(isDone(p)?'<div class="eta fin">Complete</div><div class="sub" style="text-align:right">'+(upd?'Finished '+esc(hm(new Date(upd))):'')+'</div>'
+    '<div class="top"><div><div class="sub">'+esc(p.name||p.id)+' // '+wd('status')+'</div><div class="ttl">'+esc(p.step||'Standing by')+'</div></div>'+
+    '<div><div class="sub" style="text-align:right">'+esc(p.eta_label||wd('eta'))+'</div>'+(isDone(p)?'<div class="eta fin">Complete</div><div class="sub" style="text-align:right">'+(upd?'Finished '+esc(hm(new Date(upd))):'')+'</div>'
      :'<div class="eta" data-eta="'+(eta||'')+'" data-upd="'+(upd||'')+'">--:--:--</div><div class="sub etasub" style="text-align:right">'+(eta?'ETA '+esc(hm(new Date(eta))):'No ETA')+'</div>')+'</div></div>'+
     '<div class="body"><div class="lf">'+
     '<div class="seg">'+seg+'</div><div class="pct">'+pct+'% complete</div>'+
@@ -95,7 +100,7 @@ function card(p){
     '<div class="log" data-log></div>'+
     (p.next?'<div class="nx">Next heading // '+esc(p.next)+'</div>':'')+
     '</div><div class="rt">'+
-    '<div class="sub">Away team // '+esc(p.building||'current work')+'</div>'+
+    '<div class="sub">'+wd('crew')+' // '+esc(p.building||'current work')+'</div>'+
     '<div class="crew"><div class="radar" aria-hidden="true">'+(ws.some(w=>w.state!=='done')?'<i class="sw"></i>':'')+'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#8fb8ff" stroke-opacity=".45"/><circle cx="50" cy="50" r="28" fill="none" stroke="#8fb8ff" stroke-opacity=".25"/>'+blips+'</svg></div><div class="crewl"><div class="crewi" data-crewl>'+crew+'</div></div></div>'+
     '</div></div>'+
     '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+
@@ -109,7 +114,7 @@ function detail(p,k){
   const up=Date.parse(p.updated);
   return {rel:'Live now: '+(p.live||'none')+(p.live_at?' since '+hm(new Date(p.live_at)):'')+'.',
    bld:'Building: '+(p.building||'nothing')+'. Current step: '+(p.step||'')+'.'+(p.changed?' What changed: '+p.changed:''),
-   crew:ws?'Away team: '+ws+'.':'No builders deployed.',
+   crew:ws?wd('crew')+': '+ws+'.':wd('none')+'.',
    link:'Last report '+(up?hm(new Date(up))+', '+ago(Date.now()-up):'never')+'. Stale after '+STALE_MIN+' min with no update, down after '+DOWN_MIN+' min.',
    wait:'Waiting on you: '+(p.waiting||''),
    hist:'Recent reports, newest first:\n'+(history[p.id]||[]).slice().reverse().map(h=>hm(new Date(h.at))+' · '+(h.waiting?'⏸ '+h.waiting:h.step||'')+(h.pct!=null?' · '+h.pct+'%':'')).join('\n'),
@@ -200,7 +205,7 @@ function render(){
   const paneOn=!!(sp&&tab!=='status');$('pane').classList.toggle('on',paneOn);$('decks').classList.toggle('off',paneOn);
   if(paneOn)pane(sp,tab);else if($('pane').__h){$('pane').__h='';$('pane').innerHTML=''}
   let fresh=null;const g2=$('grid2');g2.innerHTML='';$('deck1').classList.remove('on');$('deck2').classList.remove('on');
-  if(!sorted.length){g.innerHTML='<div class="empty">'+(solo?'No console named '+esc(solo)+' is reporting.':'No operations reporting right now. A project shows up here when its Claude posts its first status.')+'</div>'}
+  if(!sorted.length){g.innerHTML='<div class="empty">'+(solo?'No console named '+esc(solo)+' is reporting.':(feed.ok?'No operations reporting right now. A project shows up here when its Claude posts its first status.':'No reports to show until Fleet can reach your status feed.'))+'</div>'}
   else{const v=solo?'consoles':view,make=v==='tiles'?tile:v==='list'?row:card,cls=n=>v==='tiles'?'tiles':v==='list'?'list':'grid'+(n===1?' one':'');
     // Claude Code sessions on the top deck, chats and Cowork projects on the one below (only split when both have some)
     const A=solo?sorted:sorted.filter(isCode),B=solo?[]:sorted.filter(p=>!isCode(p)),split=A.length&&B.length;
@@ -209,11 +214,11 @@ function render(){
     if(split){g2.className=cls(B.length);for(const n of patch(g2,B,make))fresh.add(n);$('deck1').classList.add('on');$('deck2').classList.add('on')}}
   hiddenBar();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
-  $('ttl').textContent=theme==='supercar'?'Fleet // Cockpit':'Fleet // Bridge status';
+  $('ttl').textContent=wd('title');$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
-    const txt="Captain's log: "+(p.log||'No entries.');
-    if(typed[p.id]===txt)L.textContent=txt;else{typed[p.id]=txt;let i=0;(function ty(){if(!L.isConnected)return;L.textContent=txt.slice(0,i)+(i<txt.length?'▌':'');if(i++<txt.length)setTimeout(ty,22)})()}});
+    const txt=wd('log')+': '+(p.log||'No entries.');
+    if(typed[p.id]===txt||!motion||matchMedia('(prefers-reduced-motion: reduce)').matches){typed[p.id]=txt;L.textContent=txt}else{typed[p.id]=txt;let i=0;(function ty(){if(!L.isConnected)return;L.textContent=txt.slice(0,i)+(i<txt.length?'▌':'');if(i++<txt.length)setTimeout(ty,22)})()}});
   const w=sorted.filter(p=>p.waiting&&String(p.waiting).trim());
   const al=$('alert');
   const wa=w.filter(p=>!isAcked(p)&&!isSnoozed(p)&&!(p.id===solo&&tab!=='status'));   // the project's own screen already shows its question
@@ -279,12 +284,12 @@ function pane(p,tab){
     h+=(wait?'<div class="pq w">⏸ Claude asks: '+esc(p.waiting)+'</div>':'')+'<p class="phow">'+how+'</p>'+
      '<textarea id="rtxt" rows="5" placeholder="Type your answer or new instructions for Claude" aria-label="Message to Claude"></textarea>'+
      '<div class="wb"><button class="btn or" data-send>Send to Claude</button>'+(hasChat?'<button class="btn gh" data-paste title="Copy the message and open this chat in Claude">Copy and open chat</button>':'')+'<span class="rmsg" role="status">'+esc(rmsg[p.id]||'')+'</span></div>'+
-     (sent.length?'<h3>Sent</h3><ul class="sent">'+sent.map(r=>{const t=Date.parse(r.at);return '<li><span>'+esc(when(t))+'</span><span class="tx">'+esc(r.text)+'</span><b class="'+(seen>=t?'ok':'')+'">'+(seen>=t?'✓ Claude has it':r.via==='chat'?'Copied to the chat':'Waiting for Claude to pick it up')+'</b></li>'}).join('')+'</ul>':'');
+     (sent.length?'<h2 class="ph2">Sent</h2><ul class="sent">'+sent.map(r=>{const t=Date.parse(r.at);return '<li><span>'+esc(when(t))+'</span><span class="tx">'+esc(r.text)+'</span><b class="'+(seen>=t?'ok':'')+'">'+(seen>=t?'✓ Claude has it':r.via==='chat'?'Copied to the chat':'Waiting for Claude to pick it up')+'</b></li>'}).join('')+'</ul>':'');
   }else if(tab==='log'){
     const hs=(history[p.id]||[]).slice().reverse(),st=Array.isArray(p.stages)?p.stages:[];
-    h+='<div class="plog">'+esc("Captain's log: "+(p.log||'No entries.'))+'</div>'+(p.changed?'<p><b>Changed:</b> '+esc(p.changed)+'</p>':'')+(p.next?'<p><b>Next:</b> '+esc(p.next)+'</p>':'')+
-     (st.length?'<h3>Stages</h3><ol class="stg">'+st.map(x=>'<li class="'+(x.state==='done'?'dn':x.state==='now'?'nw':'')+'">'+esc(x.name)+'</li>').join('')+'</ol>':'')+
-     '<h3>Reports</h3>'+(hs.length?'<ul class="hist">'+hs.map(x=>'<li><span>'+esc(when(Date.parse(x.at)))+'</span>'+esc(x.waiting?'⏸ '+x.waiting:x.step||'')+(x.pct!=null?' · '+esc(x.pct)+'%':'')+'</li>').join('')+'</ul>':'<p class="phow">No reports kept yet.</p>');
+    h+='<div class="plog">'+esc(wd('log')+': '+(p.log||'No entries.'))+'</div>'+(p.changed?'<p><b>Changed:</b> '+esc(p.changed)+'</p>':'')+(p.next?'<p><b>Next:</b> '+esc(p.next)+'</p>':'')+
+     (st.length?'<h2 class="ph2">Stages</h2><ol class="stg">'+st.map(x=>'<li class="'+(x.state==='done'?'dn':x.state==='now'?'nw':'')+'">'+esc(x.name)+'</li>').join('')+'</ol>':'')+
+     '<h2 class="ph2">Reports</h2>'+(hs.length?'<ul class="hist">'+hs.map(x=>'<li><span>'+esc(when(Date.parse(x.at)))+'</span>'+esc(x.waiting?'⏸ '+x.waiting:x.step||'')+(x.pct!=null?' · '+esc(x.pct)+'%':'')+'</li>').join('')+'</ul>':'<p class="phow">No reports kept yet.</p>');
   }else{
     const z=isSnoozed(p)?snoozed[p.id]:null;
     h+=(wait?'<div class="pq w">⏸ '+esc(p.waiting)+'</div>':'<p class="phow">Nothing is waiting on you here.</p>')+
@@ -353,12 +358,17 @@ const fullBtn=tool('Full screen','gh',()=>{if(document.fullscreenElement)documen
 fullBtn.title='Fill the screen (F11). Esc leaves full screen.';
 addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fullBtn.textContent=on?'Exit full screen':'Full screen';fullBtn.setAttribute('aria-pressed',String(on))});
 tool('Options','or',()=>window.fleet.openOptions());
+// When Fleet cannot reach the status feed, say so plainly, with the two ways out, instead of an empty bridge.
+function showNote(){const n=$('note');
+  if(!feed.ok){const h='<b>Fleet cannot see your projects right now.</b> <span>'+esc(feed.error||'Link down.')+(feed.at?' Showing the last reports, from '+esc(hm(new Date(feed.at)))+'.':'')+'</span><span class="nb"><button class="chip go" data-opts>Open Options</button><button class="chip" data-retry>Try again</button></span>';
+    if(n.__h!==h){n.__h=h;n.className='down';n.innerHTML=h;n.querySelector('[data-opts]').onclick=()=>window.fleet.openOptions();n.querySelector('[data-retry]').onclick=()=>refreshBtn.click()}return}
+  n.__h='';n.className=feed.warn?'warn':'';n.textContent=feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''}
 window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
   if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));
   projects=list||[];feed=f||feed;
   if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.motion=motion?'on':'off'}
   if(dm)dismissed={...dm};if(mk)marked={...mk};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
-  $('note').textContent=feed.ok?(feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''):(feed.error||'Link down.')+(feed.at?' Showing the last report from '+hm(new Date(feed.at))+'.':'');
+  showNote();
   lastStale=projects.map(p=>linkState(p)+gone(p)).join();render()});
 window.fleet.onChime(c=>window.fleetSound.play(c.name,c.volume));
 tick();

@@ -84,13 +84,20 @@ function loadSettings() {
   try { BUILD = { ...BUILD, ...JSON.parse(fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8')) }; } catch {}
   BUILD.version = app.getVersion();
 }
+// Write the whole file next to the old one, then swap it in: a crash half-way through leaves the old file whole,
+// instead of an empty settings file that would forget the status repo and every closed alert.
+function writeSafe(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); }
+  catch { try { fs.unlinkSync(tmp); } catch {} fs.writeFileSync(file, text); }   // a locked file (antivirus): write in place
+}
 function saveSettings() {
-  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify({ ...settings, dismissed, marked, acked, snoozed, replies, bounds, power, powerHintSeen }, null, 2));
+  writeSafe(settingsFile(), JSON.stringify({ ...settings, dismissed, marked, acked, snoozed, replies, bounds, power, powerHintSeen }, null, 2));
 }
 const historyFile = () => path.join(app.getPath('userData'), 'history.json');
 let historyTimer = null;
-function saveHistory() { clearTimeout(historyTimer); historyTimer = setTimeout(() => { try { fs.writeFileSync(historyFile(), JSON.stringify(history)); } catch {} }, 2000); }
+function saveHistory() { clearTimeout(historyTimer); historyTimer = setTimeout(() => { try { writeSafe(historyFile(), JSON.stringify(history)); } catch {} }, 2000); }
 function recordHistory() {
   let changed = false;
   for (const p of projects) {
@@ -174,7 +181,9 @@ async function api(urlPath, { raw = false, method = 'GET', body } = {}) {
     try { r = await net.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', signal: ctl.signal }); }
     catch (e) { throw new Error(ctl.signal.aborted ? 'GitHub did not answer within 15 s' : String(e.message || e)); }
     finally { clearTimeout(timer); }
-    if (r.status === 401 && attempt === 0) { token = ''; try { fs.unlinkSync(tokenFile()); } catch {} continue; }
+    // refused: try a fresh sign-in from the GitHub CLI. The saved token stays until a new one replaces it, so a
+    // GitHub hiccup or a missing CLI never throws away a token pasted in Options.
+    if (r.status === 401 && attempt === 0) { token = ''; continue; }
     if (r.status === 304) return cache[url + raw];
     if (!r.ok) throw new Error('GitHub answered ' + r.status + ' for ' + urlPath.split('?')[0]);
     const out = raw ? await r.text() : await r.json();
@@ -186,7 +195,7 @@ async function api(urlPath, { raw = false, method = 'GET', body } = {}) {
 
 // ---------- Google Drive feed (a folder Drive for desktop syncs to this PC) ----------
 // Projects that cannot reach GitHub post <id>.json into the Drive folder "Fleet status".
-// Drive keeps duplicates side by side ("woodgrid (1).json"), so the newest `updated` per id wins
+// Drive keeps duplicates side by side ("bench (1).json"), so the newest `updated` per id wins
 // and the older copies are deleted locally (Drive moves them to its trash).
 function driveDir() {
   if (settings.driveFolder) return fs.existsSync(settings.driveFolder) ? settings.driveFolder : '';
@@ -219,12 +228,18 @@ function driveDocs() {
     all.push(doc);
     if (!best[id] || stamp(doc) > stamp(best[id])) best[id] = doc;
   }
-  // Older copies are deleted, except in a folder shared from another account (a shortcut target), where deleting
-  // would remove the file for its owner too: there they are only ignored.
+  // Only Drive's own duplicate copies are tidied up: "woodbench (1).json" beside a newer "woodbench.json". Two different
+  // files that report the same id are both kept (one is shown). Nothing is deleted in a folder set by hand in Options,
+  // or in a folder shared from another account (a shortcut target), where deleting would remove it for its owner too.
   const shared = /[\\/]\.shortcut-targets-by-id[\\/]/.test(dir);
-  if (!shared) for (const d of all) if (best[d.id] !== d && stamp(d) <= stamp(best[d.id])) { try { fs.unlinkSync(d._drive); } catch {} }
+  if (!shared && !settings.driveFolder) for (const d of all) {
+    const b = best[d.id];
+    if (b !== d && stamp(d) <= stamp(b) && sameCopy(d._drive, b._drive)) { try { fs.unlinkSync(d._drive); } catch {} }
+  }
   return { dir, docs: Object.values(best) };
 }
+const copyBase = f => path.basename(f).replace(/\.json$/i, '').replace(/\s*\(\d+\)$/, '').toLowerCase();
+const sameCopy = (a, b) => path.dirname(a) === path.dirname(b) && copyBase(a) === copyBase(b);
 
 async function githubDocs() {
   if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) throw new Error('No status repo set. Add one in Options (owner/name), or post through the Drive folder.');
@@ -273,7 +288,9 @@ async function pollOnce() {
   feed = { ok, at: ok ? Date.now() : feed.at, error: ok ? '' : (ghErr || drErr || 'No status source found.'),
     warn: ok && !gh && ghErr ? ghErr : '',
     sources: { github: gh ? 'ok' : ghErr, drive: dr.dir ? dr.dir : (drErr || 'Drive folder "Fleet status" not found on this PC') } };
-  recordHistory(); prune();
+  // Tidy up closed alerts and marks only once GitHub has answered: right after a start the network may not be up yet,
+  // and pruning against the Drive projects alone would forget everything you closed on the GitHub ones.
+  recordHistory(); if (gh || !String(settings.repo || '').trim()) prune();
   if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); checkForUpdate().catch(() => {}); }
   sendStatus();
 }
@@ -473,16 +490,23 @@ async function downloadAsset(id, file, url) {
   await fetchTo(`https://api.github.com/repos/${settings.repo}/releases/assets/${id}`,
     { Authorization: 'Bearer ' + t, Accept: 'application/octet-stream', 'User-Agent': 'fleet-bridge-status', 'X-GitHub-Api-Version': '2022-11-28' }, file);
 }
+// An installer runs only if it is a Windows program of a sensible size and its sha256 matches the one GitHub
+// gives for the release file.
+function checkInstaller(buf, digest) {
+  if (!/^sha256:[0-9a-f]{64}$/i.test(String(digest || ''))) throw new Error('the release has no checksum, so Fleet did not install it');
+  if (buf.length < 1e6 || buf.slice(0, 2).toString() !== 'MZ') throw new Error('the download is not an installer');
+  if ('sha256:' + crypto.createHash('sha256').update(buf).digest('hex') !== String(digest).toLowerCase()) throw new Error('the download does not match the release');
+}
 async function installUpdate() {
   if (!update || update.state === 'downloading') return;
   const u = update; u.state = 'downloading'; sendStatus();
   try {
+    // no checksum on the release, no install: checked before the download, so nothing is fetched for nothing
+    if (!/^sha256:[0-9a-f]{64}$/i.test(String(u.digest || ''))) throw new Error('the release has no checksum, so Fleet did not install it');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-update-'));
-    const file = path.join(dir, u.asset);
+    const file = path.join(dir, path.basename(String(u.asset)));
     await downloadAsset(u.assetId, file, u.url);
-    const buf = fs.readFileSync(file);
-    if (buf.length < 1e6 || buf.slice(0, 2).toString() !== 'MZ') throw new Error('the download is not an installer');
-    if (u.digest && /^sha256:/.test(u.digest) && 'sha256:' + crypto.createHash('sha256').update(buf).digest('hex') !== u.digest) throw new Error('the download does not match the release');
+    checkInstaller(fs.readFileSync(file), u.digest);
     spawn(file, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
     quitting = true; setTimeout(() => app.quit(), 500);   // the installer replaces this copy and starts the new one
   } catch (e) { u.state = 'error'; u.error = String(e.message || e).slice(0, 160); sendStatus(); }
@@ -546,8 +570,14 @@ function buildTray() {
 }
 
 // ---------- IPC ----------
-ipcMain.handle('get-settings', () => ({ settings, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
-ipcMain.handle('set-settings', (_e, s) => {
+// Only Fleet's own two pages may use the bridge. Nothing else can load in its windows (navigation is blocked below),
+// but a message from anywhere else is ignored all the same.
+const ownPage = url => { try { const u = new URL(String(url)); return u.protocol === 'file:' && /\/renderer\/(index|options)\.html$/i.test(decodeURIComponent(u.pathname)); } catch { return false; } };
+const fromFleet = e => { try { return !!(e && e.senderFrame && ownPage(e.senderFrame.url)); } catch { return false; } };
+function ipcHandle(ch, fn) { ipcMain.handle(ch, (e, ...a) => (fromFleet(e) ? fn(e, ...a) : Promise.reject(new Error('Refused: not a Fleet page.')))); }
+function ipcOn(ch, fn) { ipcMain.on(ch, (e, ...a) => { if (fromFleet(e)) fn(e, ...a); }); }
+ipcHandle('get-settings', () => ({ settings, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
+ipcHandle('set-settings', (_e, s) => {
   const clean = {};
   for (const k of Object.keys(DEFAULTS)) if (k in s) clean[k] = typeof DEFAULTS[k] === 'number' ? (ZERO_OK.includes(k) && Number.isFinite(Number(s[k])) && String(s[k]).trim() !== '' ? Number(s[k]) : Number(s[k]) || DEFAULTS[k]) : typeof DEFAULTS[k] === 'boolean' ? !!s[k] : String(s[k]).trim() || DEFAULTS[k];
   if (!['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(clean.theme)) delete clean.theme;
@@ -564,18 +594,18 @@ ipcMain.handle('set-settings', (_e, s) => {
   saveSettings(); applySettings(); poll();
   return settings;
 });
-ipcMain.on('open-options', openOptions);
-ipcMain.on('ack', (_e, id, text) => { if (id) acked[String(id)] = String(text || ''); else for (const p of projects.filter(isWaiting)) acked[p.id] = String(p.waiting); saveSettings(); sendStatus(); });
-ipcMain.on('dismiss', (_e, id, updated) => { dismissed[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
-ipcMain.on('mark-done', (_e, id, updated) => { if (updated === null) delete marked[String(id)]; else marked[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
-ipcMain.on('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismissed = {}; saveSettings(); sendStatus(); });
-ipcMain.on('set-view', (_e, patch) => {
+ipcOn('open-options', openOptions);
+ipcOn('ack', (_e, id, text) => { if (id) acked[String(id)] = String(text || ''); else for (const p of projects.filter(isWaiting)) acked[p.id] = String(p.waiting); saveSettings(); sendStatus(); });
+ipcOn('dismiss', (_e, id, updated) => { dismissed[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
+ipcOn('mark-done', (_e, id, updated) => { if (updated === null) delete marked[String(id)]; else marked[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
+ipcOn('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismissed = {}; saveSettings(); sendStatus(); });
+ipcOn('set-view', (_e, patch) => {
   if (patch && ['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(patch.theme)) settings.theme = patch.theme;
   if (patch && ['consoles', 'tiles', 'list'].includes(patch.view)) settings.view = patch.view;
   if (patch && typeof patch.motion === 'boolean') settings.motion = patch.motion;
   saveSettings(); sendStatus();
 });
-ipcMain.handle('remove-project', async (_e, id) => {
+ipcHandle('remove-project', async (_e, id) => {
   const p = projects.find(x => x.id === id);
   if (!p) return { ok: false, error: 'Not found.' };
   try {
@@ -585,7 +615,7 @@ ipcMain.handle('remove-project', async (_e, id) => {
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 // Refresh: check both feeds and for an update now, and say what came of it (the window shows it on the button).
-ipcMain.handle('refresh', async () => {
+ipcHandle('refresh', async () => {
   const before = new Map(projects.map(p => [p.id, String(p.updated)]));
   lastUpdateCheck = 0;
   await poll();
@@ -598,21 +628,51 @@ ipcMain.handle('refresh', async () => {
 // (it says so with `listening` and `next_check`). For one that cannot (a plain chat), Fleet copies the text and opens
 // the chat so it can be pasted.
 function listening(p, now = Date.now()) { const t = Date.parse(p.next_check); return !!p.listening && !(t && t < now - 10 * 60000); }
-ipcMain.handle('send-reply', async (_e, id, text, how) => {
+// Every reply Claude has not read yet is kept, oldest first: a second reply sent before the next check-in must not
+// replace the first. `text` holds them all (so a Claude that reads only `text` still gets everything), `at` is the
+// newest, and `messages` lists them one by one. Read ones (at or before the project's `reply_seen`) are dropped.
+function replyRecord(prev, p, msg) {
+  const seen = Date.parse(p && p.reply_seen) || 0;
+  const old = prev && Array.isArray(prev.messages) ? prev.messages : prev && typeof prev.text === 'string' && prev.at ? [{ text: prev.text, at: prev.at }] : [];
+  const messages = [...old.filter(m => m && typeof m.text === 'string' && Date.parse(m.at) > seen && !(m.at === msg.at && m.text === msg.text)), msg].slice(-20);
+  const text = messages.length === 1 ? msg.text : messages.map(m => m.text).join('\n\n');
+  return { id: p.id, text, at: msg.at, from: 'Fleet', messages };
+}
+const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+async function saveReplyGitHub(p, msg) {
+  const where = `repos/${settings.repo}/contents/replies/${p.id}.json`;
+  for (let attempt = 0; ; attempt++) {
+    let cur = null; try { cur = await api(where + '?ref=main'); } catch {}
+    let prev = null; try { prev = cur && cur.content ? JSON.parse(Buffer.from(cur.content, 'base64').toString('utf8')) : null; } catch {}
+    const rec = replyRecord(prev, p, msg);
+    try {
+      await api(where, { method: 'PUT', body: { message: `reply: ${p.id} (from Fleet)`, content: Buffer.from(JSON.stringify(rec, null, 2) + '\n').toString('base64'), branch: 'main', ...(cur && cur.sha ? { sha: cur.sha } : {}) } });
+      return rec;
+    } catch (e) { if (attempt || !/ 409 | 422 /.test(String(e.message) + ' ')) throw e; }   // the file changed under us: read it again once
+  }
+}
+function saveReplyDrive(dir, p, msg) {
+  const file = path.join(dir, p.id + '.reply.json');
+  const rec = replyRecord(readJSON(file), p, msg);
+  writeSafe(file, JSON.stringify(rec, null, 2));
+  return rec;
+}
+ipcHandle('send-reply', async (_e, id, text, how) => {
   id = String(id || ''); text = String(text || '').trim().slice(0, 4000);
   const p = projects.find(x => x.id === id);
-  if (!p || !/^[a-z0-9-]{1,60}$/.test(id)) return { ok: false, error: 'That project is not reporting.' };
+  if (!p) return { ok: false, error: 'That project is not reporting.' };
+  if (!/^[a-z0-9-]{1,60}$/.test(id)) return { ok: false, error: `This project's id ("${id.slice(0, 60)}") has characters Fleet cannot reply to. Ask its Claude to use only a-z, 0-9 and - in its id. Copy and open chat still works.` };
   if (!text) return { ok: false, error: 'Type a message first.' };
-  const rec = { id, text, at: new Date().toISOString(), from: 'Fleet' };
-  const out = { ok: true, saved: '', handed: '', at: rec.at };
+  const msg = { text, at: new Date().toISOString() };
+  const out = { ok: true, saved: '', handed: '', at: msg.at };
   if (how !== 'paste') {
     try {
-      let sha; try { sha = (await api(`repos/${settings.repo}/contents/replies/${id}.json?ref=main`)).sha; } catch {}
-      await api(`repos/${settings.repo}/contents/replies/${id}.json`, { method: 'PUT', body: { message: `reply: ${id} (from Fleet)`, content: Buffer.from(JSON.stringify(rec, null, 2) + '\n').toString('base64'), branch: 'main', ...(sha ? { sha } : {}) } });
+      if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) throw new Error('no status repo set');
+      await saveReplyGitHub(p, msg);
       out.saved = 'github';
     } catch (e) {
       const dir = driveDir();
-      if (dir) { try { fs.writeFileSync(path.join(dir, id + '.reply.json'), JSON.stringify(rec, null, 2)); out.saved = 'drive'; } catch {} }
+      if (dir) { try { saveReplyDrive(dir, p, msg); out.saved = 'drive'; } catch {} }
       if (!out.saved) out.error = String(e.message || e);
     }
   }
@@ -622,29 +682,29 @@ ipcMain.handle('send-reply', async (_e, id, text, how) => {
     if (url) { clipboard.writeText(text); openChat(url); out.handed = 'chat'; }
     else if (!out.saved) return { ok: false, error: 'Could not save it (' + (out.error || 'no GitHub or Drive') + ') and this project has no chat link.' };
   }
-  (replies[id] = replies[id] || []).push({ text, at: rec.at, via: out.handed || out.saved });
+  (replies[id] = replies[id] || []).push({ text, at: msg.at, via: out.handed || out.saved });
   replies[id] = replies[id].slice(-10);
   saveSettings(); sendStatus();
   return out;
 });
-ipcMain.on('open-chat', (_e, id) => { const p = projects.find(x => x.id === id), url = p && chatOf(p); if (url) openChat(url); });
-ipcMain.on('snooze', (_e, id, text, minutes) => {
+ipcOn('open-chat', (_e, id) => { const p = projects.find(x => x.id === id), url = p && chatOf(p); if (url) openChat(url); });
+ipcOn('snooze', (_e, id, text, minutes) => {
   const m = [15, 60].includes(Number(minutes)) ? Number(minutes) : 15;
   snoozed[String(id)] = { text: String(text || ''), until: Date.now() + m * 60000 };
   saveSettings(); sendStatus();
 });
-ipcMain.on('install-update', installUpdate);
-ipcMain.on('seen-updated', () => { justUpdated = null; sendStatus(); });
-ipcMain.on('set-mute', (_e, on) => { settings.sound = !on; saveSettings(); sendStatus(true); });
-ipcMain.on('set-power', (_e, until) => {
+ipcOn('install-update', installUpdate);
+ipcOn('seen-updated', () => { justUpdated = null; sendStatus(); });
+ipcOn('set-mute', (_e, on) => { settings.sound = !on; saveSettings(); sendStatus(true); });
+ipcOn('set-power', (_e, until) => {
   const t = Number(until), now = Date.now();
   if (!until) power = null;
   else if (t > now && t < now + 8 * 864e5) power = { until: t, since: now, source: 'manual' };
   saveSettings(); sendStatus();
 });
-ipcMain.on('power-hint-no', (_e, since) => { powerHintSeen = String(since || ''); saveSettings(); sendStatus(); });
+ipcOn('power-hint-no', (_e, since) => { powerHintSeen = String(since || ''); saveSettings(); sendStatus(); });
 // GitHub sign-in from Options: check the token can read the status repo, then keep it encrypted (Windows DPAPI).
-ipcMain.handle('set-token', async (_e, t) => {
+ipcHandle('set-token', async (_e, t) => {
   t = String(t || '').trim();
   if (!/^(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t)) return { ok: false, error: 'That does not look like a GitHub token.' };
   const r = await net.fetch(`https://api.github.com/repos/${settings.repo}/contents/status?ref=main`, { headers: { Authorization: 'Bearer ' + t, 'User-Agent': 'fleet-bridge-status' } }).catch(e => ({ ok: false, status: String(e.message) }));
@@ -655,12 +715,12 @@ ipcMain.handle('set-token', async (_e, t) => {
   token = t; signIn = 'token from Options'; poll();
   return { ok: true };
 });
-ipcMain.handle('chat-target', async () => { claudeSeen = 0; const ok = settings.openChatIn !== 'browser' && await hasClaudeApp(); return { app: ok, how: claudeHow, browser: settings.openChatIn === 'browser' }; });
-ipcMain.handle('sign-in-state', async () => { try { await getToken(); return { ok: true, how: signIn || 'signed in' }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
-ipcMain.handle('test-push', async () => { if (!settings.pushTopic) return { ok: false, error: 'Set a topic first.' };
+ipcHandle('chat-target', async () => { claudeSeen = 0; const ok = settings.openChatIn !== 'browser' && await hasClaudeApp(); return { app: ok, how: claudeHow, browser: settings.openChatIn === 'browser' }; });
+ipcHandle('sign-in-state', async () => { try { await getToken(); return { ok: true, how: signIn || 'signed in' }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcHandle('test-push', async () => { if (!settings.pushTopic) return { ok: false, error: 'Set a topic first.' };
   try { await pushToPhone({ id: 'test', name: 'Fleet test', waiting: 'This is a test alert from Fleet.' }); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
-ipcMain.on('hide', () => win && win.hide());
-ipcMain.on('quit', () => { quitting = true; app.quit(); });
+ipcOn('hide', () => win && win.hide());
+ipcOn('quit', () => { quitting = true; app.quit(); });
 
 // ---------- app lifecycle ----------
 // Chromium won't play sound before a click on the page; this app often starts hidden in the tray, so allow it.
@@ -668,6 +728,11 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', showMain);
+  // Fleet's windows only ever show its own pages: any other navigation is stopped, and no webview can be attached.
+  app.on('web-contents-created', (_e, wc) => {
+    wc.on('will-navigate', (e, url) => { if (!ownPage(url)) e.preventDefault(); });
+    wc.on('will-attach-webview', e => e.preventDefault());
+  });
   app.setAppUserModelId('com.safetydav3.fleetstatus');
   app.whenReady().then(() => {
     loadSettings();

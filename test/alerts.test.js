@@ -42,7 +42,7 @@ const step = (label, projects, adv, want) => {
   for (const k of Object.keys(want)) assert.strictEqual(got[k], want[k], `${label}: ${k} was ${got[k]}, expected ${want[k]}`);
   passed++;
 };
-const W = txt => [{ id: 'woodgrid', name: 'Woodgrid', waiting: txt, updated: new Date(t).toISOString() }];
+const W = txt => [{ id: 'bench', name: 'Bench', waiting: txt, updated: new Date(t).toISOString() }];
 
 step('first poll, nothing waiting', [], 0, { sound: 0, notify: 0 });
 step('a project starts waiting', W('Approve the release'), 0, { sound: 1, notify: 1 });
@@ -51,13 +51,13 @@ step('next poll, same request', W('Approve the release'), 20000, { sound: 0, not
 step('9 minutes later', W('Approve the release'), 9 * 60000, { sound: 0 });
 step('10 minutes after the first sound', W('Approve the release'), 61000, { sound: 1, notify: 0 });
 step('the request changes', W('Pick a colour'), 20000, { sound: 1, notify: 1 });
-M.ack('woodgrid', 'Pick a colour');
+M.ack('bench', 'Pick a colour');
 step('alert closed with X, 30 minutes later', W('Pick a colour'), 30 * 60000, { sound: 0, notify: 0 });
 step('answered', [], 20000, { sound: 0 });
 
 // snooze: silent while it lasts, then back as a new alert
 step('new request', W('Check the drawing'), 20000, { sound: 1, notify: 1 });
-M.snooze('woodgrid', 'Check the drawing', t + 15 * 60000);
+M.snooze('bench', 'Check the drawing', t + 15 * 60000);
 step('snoozed, 11 minutes later', W('Check the drawing'), 11 * 60000, { sound: 0, notify: 0 });
 step('snooze over', W('Check the drawing'), 5 * 60000, { sound: 1, notify: 1 });
 
@@ -96,7 +96,7 @@ assert.strictEqual(status.length, before, 'an unchanged status is not sent again
 
 // Out of usage: a report can say so; when the time passes, Fleet says power is back (notification + sound)
 S.doneChime = false; S.sound = true; S.volume = 50; S.notifications = true;
-const U = [{ id: 'woodgrid', name: 'Woodgrid', step: 'Paused', updated: new Date(t).toISOString(), usage: 'out', usage_resets: new Date(t + 2 * 36e5).toISOString() }];
+const U = [{ id: 'bench', name: 'Bench', step: 'Paused', updated: new Date(t).toISOString(), usage: 'out', usage_resets: new Date(t + 2 * 36e5).toISOString() }];
 step('a report says usage ran out', U, 20000, { sound: 0, notify: 0 });
 assert.ok(M.power() && M.power().source === 'report', 'the report sets the power state');
 const U2 = [{ ...U[0], usage: '' }];
