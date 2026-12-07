@@ -61,7 +61,7 @@ const childProcess = { ...require('child_process'),
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : r === 'child_process' ? childProcess : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') + `
-module.exports = { core, pushToPhone, pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
+module.exports = { core, fixTheme, pushToPhone, pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
   acked: () => acked, setAcked: a => { acked = a; }, marked: () => marked, setMarked: m => { marked = m; }, tokenFile, resetToken: () => { token = ''; } };`;
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
@@ -185,6 +185,11 @@ const json = o => JSON.stringify(o, null, 2);
   assert.throws(() => M.checkInstaller(Buffer.from('hello'), good), /not an installer/);
   M.checkInstaller(exe, good);
   passed++;
+
+  // ---- themes: settings from before 2.1 carry over; a bad pair falls back to the theme's first colour ----
+  const ft = (theme, color) => { const t = M.fixTheme({ theme, color }); return t.theme + '/' + t.color; };
+  ok(ft('supercar', 'classic') === 'cockpit/rosso' && ft('deep', 'classic') === 'bridge/deep' && ft('daylight', 'x') === 'bridge/daylight' && ft('minimal', 'classic') === 'minimal/dark', 'old themes carry over');
+  ok(ft('mission', 'amber') === 'mission/amber' && ft('andon', 'rosso') === 'andon/dark' && ft('nonsense', 'x') === 'bridge/classic', 'a bad theme or colour falls back');
 
   // ---- CODE-02: settings are swapped in whole ----
   const f = path.join(tmp, 'settings.json');

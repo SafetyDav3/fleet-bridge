@@ -431,6 +431,22 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=mission] .con.fin,:root[data-theme=mission] .tile.fin,:root[data-theme=mission] .row.fin{opacity:1;filter:none}
 :root[data-theme=andon] #deck1 b,:root[data-theme=andon] #deck2 b{background:var(--pn);color:var(--ink);border:1px solid var(--ln)}
 :root[data-theme=mission] #deck1 b,:root[data-theme=mission] #deck2 b{background:transparent;color:var(--ph);border:1px solid var(--ph);border-radius:0}
+/* ---- the waiting games ---- */
+#games{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;gap:14px;padding:18px max(2vw,14px);background:var(--bg);text-transform:none;letter-spacing:0}
+#games[hidden],#games [hidden]{display:none!important}
+.gbar{display:flex;align-items:center;gap:12px}.gbar h2{margin:0;font-size:24px;letter-spacing:1px;text-transform:uppercase;flex:none}.gnote{flex:1;color:var(--mut);font-size:15px}
+.glist{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;max-width:1100px;width:100%;margin:20px auto 0}
+.gcard{display:flex;flex-direction:column;gap:8px;text-align:left;padding:22px;border-radius:16px;border:2px solid var(--ln);background:var(--card);color:var(--ink);cursor:pointer;font:500 15px/1.4 system-ui,'Segoe UI',sans-serif}
+.gcard:hover,.gcard:focus-visible{border-color:var(--or);outline:none}.gcard b{font:700 24px Antonio,'Arial Narrow',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--or)}.gcard em{font-style:normal;color:var(--mut);font-size:14px}
+.gplay{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.gplay canvas{max-width:100%;max-height:100%;aspect-ratio:4/3;border-radius:12px;border:2px solid var(--ln);background:var(--card);outline:none}
+.gplay canvas:focus-visible{border-color:var(--sk)}
+.gwait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(520px,90%);display:flex;flex-direction:column;gap:10px;padding:22px 24px;border-radius:16px;border:3px solid var(--rd);background:var(--pn);color:var(--ink);font:500 16px system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.gwait b{font-size:22px;color:var(--rd)}.gwait div{display:flex;gap:10px;margin-top:6px}
+:root[data-theme=mission] .gcard,:root[data-theme=mission] .gplay canvas,:root[data-theme=mission] .gwait{border-radius:0;font-family:'JetBrains Mono',Consolas,monospace}
+:root[data-theme=mission] .gcard b{font-family:inherit}
+:root[data-theme=andon] .gcard b,:root[data-theme=minimal] .gcard b{font-family:system-ui,sans-serif;text-transform:none}
+html.gaming body{overflow:hidden}
 </style>
 </head>
 <body>
@@ -464,6 +480,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 </div>
 <script src="../docs/fleet-core.js"></script>
 <script src="sound.js"></script>
+<script src="games.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

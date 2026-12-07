@@ -194,6 +194,27 @@ async function run() {
   check(await js(`!!document.querySelector('.con.car[data-id="long"] .lp.on.r[data-d="wait"]')`), 'a waiting project lights the INPUT lamp');
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
 
+  // the waiting games: five of them, each starts and runs; a new question pauses the game, Answer now goes to Reply
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 100));
+  await js(`[...document.querySelectorAll('#tools button')].find(b => b.textContent === 'Games').click()`); await new Promise(r => setTimeout(r, 200));
+  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 5, 'the games menu lists five games');
+  const press = k => js(`(() => { const o = { key: ${JSON.stringify(k)}, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); })()`);
+  for (const id of ['forklift', 'gusset', 'inbox', 'backlog', 'pinball']) {
+    await js(`document.querySelector('[data-game="${id}"]').click()`); await new Promise(r => setTimeout(r, 120));
+    await press(' '); await new Promise(r => setTimeout(r, 100));
+    for (const k of ['ArrowUp', ' ', 'ArrowLeft', 'ArrowUp', ' ', 'ArrowRight']) { await press(k); await new Promise(r => setTimeout(r, 120)); }
+    await new Promise(r => setTimeout(r, 600));
+    const st = await js('window.FleetGames.state()');
+    check(st.open && st.game === id && !st.ready, id + ' starts and runs (' + JSON.stringify(st) + ')');
+    await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 100));
+  }
+  await js(`document.querySelector('[data-game="gusset"]').click()`); await new Promise(r => setTimeout(r, 100));
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [...payload.projects, { id: 'newq', name: 'New question', waiting: 'Ship it?', updated: new Date().toISOString() }] })})`); await new Promise(r => setTimeout(r, 200));
+  check((await js('window.FleetGames.state().paused')) && !(await js(`document.getElementById('gWait').hidden`)) && /New question needs you/.test(await js(`document.getElementById('gWho').textContent`)), 'a new question pauses the game and says who needs you');
+  await js(`document.getElementById('gAnswer').click()`); await new Promise(r => setTimeout(r, 200));
+  check(!(await js('window.FleetGames.state().open')) && (await js('location.hash')) === '#newq/reply', 'Answer now closes the games and opens Reply');
+  await js(`location.hash = ''`); await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
+
   check(errors.length === 0, 'no errors in the main window: ' + errors.join(' | '));
 
   const o = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, 'stub-preload.js'), contextIsolation: false, sandbox: false } });

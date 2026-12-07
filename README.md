@@ -20,8 +20,14 @@ No need to go back into the chat.
   [ntfy](https://ntfy.sh). A click on an alert opens that chat, in the Claude desktop app when it is installed.
 - **Two decks:** Claude Code sessions on top, chats and other projects below.
 - **Out of usage?** "Warp core" counts down to when your Claude usage comes back and tells you when it does.
-- **Views:** Consoles, Tiles, List. **Themes** (in Options): Bridge, Deep space, Daylight, Minimal, Supercar.
-  Full screen with F11.
+- **Five themes, each its own layout** (Options, and they change as you click): **Bridge**, a starship's LCARS bridge
+  (Classic, Deep space, Red alert, Daylight; the default); **Cockpit**, a supercar's instrument cluster with a gauge,
+  shift lights and warning lamps on a HUD (Rosso, Racing blue, Green, Amber); **Mission Control**, a 1960s
+  flight-control terminal (Green, Amber, White); **Shop Floor**, an andon board you read across the room (Dark, Light);
+  **Minimal**, plain cards (Dark, Light).
+- **Views:** Consoles, Tiles, List, and **Compact**: one line per console, More opens one. Full screen with F11.
+- **Waiting games**, while Claude works: Forklift Crossing, Flappy Gusset, Inbox Asteroids, Backlog Breaker and Night
+  Shift Pinball. Originals, with jokes. A game pauses the moment a project needs you, with Answer now.
 - **Light:** no frameworks, built-in fonts, decoration only while the window is in front, nothing sent anywhere
   except the GitHub/ntfy requests you set up.
 - **Updates itself** from this repo's releases (no sign-in needed).
@@ -144,6 +150,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.1.0**: Five themes, each its own layout, with colours to choose from; Compact consoles; five waiting games that pause when you are needed. Also: the radar sweeps true, and animations no longer stutter.
 - **2.0.0**: One-tap decisions: when Claude asks you to choose, tap an option, here or on your phone. And Fleet on your phone, from your home screen.
 - **1.10.0**: Replies sent close together are all kept until Claude reads them, and Fleet says plainly when it cannot reach your projects. Also: a start with GitHub down no longer forgets the alerts you closed; the Drive tidy-up only removes Drive's own duplicate copies; updates need a matching checksum; the windows only ever show Fleet's own pages; readable contrast in every theme; Supercar has its own words; settings are saved safely.
 - **1.9.4**: The away-team list fills all the height the console already has, down to the footer, and scrolls inside it; it never makes the console taller.

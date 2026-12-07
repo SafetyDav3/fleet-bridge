@@ -478,6 +478,9 @@ muteBtn.title='Alert sounds on or off (notifications still show)';
 const fullBtn=tool('Full screen','gh',()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})});
 fullBtn.title='Fill the screen (F11). Esc leaves full screen.';
 addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fullBtn.textContent=on?'Exit full screen':'Full screen';fullBtn.setAttribute('aria-pressed',String(on))});
+const gameBtn=tool('Games','gh',()=>window.FleetGames&&window.FleetGames.open());
+gameBtn.title='Waiting games: Forklift Crossing, Flappy Gusset, Inbox Asteroids. They pause when a project needs you.';
+window.fleetGo=(id,tab)=>go(id,tab);
 tool('Options','or',()=>window.fleet.openOptions());
 // When Fleet cannot reach the status feed, say so plainly, with the two ways out, instead of an empty bridge.
 function showNote(){const n=$('note');
@@ -490,6 +493,7 @@ window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,
   if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';color=st.color||'';dense=st.dense===true;document.documentElement.dataset.color=color;motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.color=color;carRGB=(getComputedStyle(document.documentElement).getPropertyValue('--carrgb')||'255 45 45').trim()||'255 45 45';document.documentElement.dataset.motion=motion?'on':'off'}
   if(dm)dismissed={...dm};if(mk)marked={...mk};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
   showNote();
+  if(window.FleetGames)window.FleetGames.watch(projects.filter(p=>isWait(p)&&!isAcked(p)&&!isSnoozed(p)).map(p=>({id:p.id,name:p.name,waiting:String(p.waiting)})));
   lastStale=projects.map(p=>linkState(p)+gone(p)).join();render()});
 window.fleet.onChime(c=>window.fleetSound.play(c.name,c.volume));
 tick();
