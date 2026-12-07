@@ -197,9 +197,9 @@ async function run() {
   // the waiting games: five of them, each starts and runs; a new question pauses the game, Answer now goes to Reply
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 100));
   await js(`[...document.querySelectorAll('#tools button')].find(b => b.textContent === 'Games').click()`); await new Promise(r => setTimeout(r, 200));
-  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 5, 'the games menu lists five games');
+  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 6, 'the games menu lists six games');
   const press = k => js(`(() => { const o = { key: ${JSON.stringify(k)}, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); })()`);
-  for (const id of ['forklift', 'gusset', 'inbox', 'backlog', 'pinball']) {
+  for (const id of ['sam', 'forklift', 'gusset', 'inbox', 'backlog', 'pinball']) {
     await js(`document.querySelector('[data-game="${id}"]').click()`); await new Promise(r => setTimeout(r, 120));
     await press(' '); await new Promise(r => setTimeout(r, 100));
     for (const k of ['ArrowUp', ' ', 'ArrowLeft', 'ArrowUp', ' ', 'ArrowRight']) { await press(k); await new Promise(r => setTimeout(r, 120)); }
@@ -208,6 +208,36 @@ async function run() {
     check(st.open && st.game === id && !st.ready, id + ' starts and runs (' + JSON.stringify(st) + ')');
     await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 100));
   }
+  // game logic, stepped by hand
+  const G = c => js(`(() => { const g = window.FleetGames._game(); ${c} })()`);
+  await js(`document.querySelector('[data-game="sam"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  check((await js(`document.querySelectorAll('#gKeys kbd').length`)) >= 5, 'the controls show under the screen');
+  const stomp = await G(`const p = g.p, m = g.mobs[0]; if (!m) return 'no mob'; m.x = p.x; m.y = p.y + 40; p.vy = 300; const s0 = g.score; window.FleetGames._step(0.016); return [m.alive, g.score - s0, p.vy < 0];`);
+  check(Array.isArray(stomp) && stomp[0] === false && stomp[1] >= 100 && stomp[2], 'Sam stomps a shop vac from above and bounces (' + stomp + ')');
+  const side = await G(`g.load(); const p = g.p, m = g.mobs[0]; p.hurt = 0; m.x = p.x + 10; m.y = p.y + 4; p.vy = 0; const l0 = g.lives; window.FleetGames._step(0.016); return [g.lives, l0];`);
+  check(side[0] === side[1] - 1, 'walking into one costs a life (' + side + ')');
+  const pit = await G(`g.dead = 0; g.spawn(); const l0 = g.lives; g.p.y = 15 * 40 + 100; window.FleetGames._step(0.016); return [g.lives, l0];`);
+  check(pit[0] === pit[1] - 1, 'falling in a pit costs a life');
+  const clock = await G(`g.dead = 0; g.spawn(); const lv = g.level; g.p.x = g.L.flagX + 2; window.FleetGames._step(0.016); return [g.level, lv];`);
+  check(clock[0] === clock[1] + 1, 'reaching the punch clock clears the level');
+  // every Steel Toe Sam level is beatable: gaps of at most 3 tiles, steps up of at most 2, a punch clock on solid ground
+  const lv = await js(`(() => { const out = []; for (let n = 1; n <= 30; n++) { const L = window.FleetGames._level(n), top = x => { for (let y = 0; y < 15; y++) if (L.g[y][x] === '#') return y; return 99; };
+    let gap = 0, prev = top(0), bad = ''; for (let x = 1; x < L.cols; x++) { const t = top(x); if (t === 99) { gap++; if (gap > 3) bad = 'gap at ' + x; continue; } if (prev - t > 2 && !gap) bad = 'step at ' + x; if (gap && prev - t > 0) bad = 'gap up at ' + x; gap = 0; prev = t; }
+    const fx = L.flagX / 40; if (top(fx) === 99) bad = 'no floor under the clock'; if (bad) out.push(n + ': ' + bad); } return out; })()`);
+  check(lv.length === 0, 'thirty generated levels are all beatable (' + lv.join('; ') + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
+  await js(`document.querySelector('[data-game="pinball"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const launch = await G(`g.pull = 0.8; window.FleetGames._step(0.016); const v = g.ball.vy; let ok = true; for (let i = 0; i < 400; i++) { window.FleetGames._step(0.016); if (!isFinite(g.ball.x) || !isFinite(g.ball.y)) ok = false; } return [v < -1000, ok, g.lives];`);
+  check(launch[0] && launch[1] && launch[2] >= 2, 'pinball: the plunger launches, the ball stays sane for six seconds (' + launch + ')');
+  const backLane = await G(`g.ball = { x: 700, y: 560, vx: 0, vy: 200, inLane: false }; const l0 = g.lives; window.FleetGames._step(0.016); return [g.ball.inLane, g.lives === l0];`);
+  check(backLane[0] && backLane[1], 'pinball: a ball that rolls back into the lane goes on the plunger, no ball lost');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
+  await js(`document.querySelector('[data-game="backlog"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const crawl = await G(`g.key('action'); const b = g.balls[0]; b.vx = 5; b.vy = -5; b.y = 400; window.FleetGames._step(0.016); return [Math.hypot(b.vx, b.vy) >= 299, Math.abs(b.vy) >= Math.hypot(b.vx, b.vy) * .29];`);
+  check(crawl[0] && crawl[1], 'backlog: the ball never crawls or runs flat');
+  await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); window.dispatchEvent(new Event('blur'))`);
+  check(await js('window.FleetGames.state().paused') && !(await js(`document.querySelector('#gKeys kbd.on')`)), 'leaving the window pauses the game and lets go of every key');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
   await js(`document.querySelector('[data-game="gusset"]').click()`); await new Promise(r => setTimeout(r, 100));
   await js(`window.__push(${JSON.stringify({ ...payload, projects: [...payload.projects, { id: 'newq', name: 'New question', waiting: 'Ship it?', updated: new Date().toISOString() }] })})`); await new Promise(r => setTimeout(r, 200));
   check((await js('window.FleetGames.state().paused')) && !(await js(`document.getElementById('gWait').hidden`)) && /New question needs you/.test(await js(`document.getElementById('gWho').textContent`)), 'a new question pauses the game and says who needs you');

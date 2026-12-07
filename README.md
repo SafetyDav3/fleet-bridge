@@ -26,8 +26,9 @@ No need to go back into the chat.
   flight-control terminal (Green, Amber, White); **Shop Floor**, an andon board you read across the room (Dark, Light);
   **Minimal**, plain cards (Dark, Light).
 - **Views:** Consoles, Tiles, List, and **Compact**: one line per console, More opens one. Full screen with F11.
-- **Waiting games**, while Claude works: Forklift Crossing, Flappy Gusset, Inbox Asteroids, Backlog Breaker and Night
-  Shift Pinball. Originals, with jokes. A game pauses the moment a project needs you, with Answer now.
+- **Waiting games**, while Claude works: Steel Toe Sam (a platformer: run to the punch clock), Forklift Crossing
+  (drive the pallet to the dock), Flappy Gusset, Inbox Asteroids, Backlog Breaker and Night Shift Pinball. Originals,
+  with jokes, and each game's keys shown under it. A game pauses the moment a project needs you, with Answer now.
 - **Light:** no frameworks, built-in fonts, decoration only while the window is in front, nothing sent anywhere
   except the GitHub/ntfy requests you set up.
 - **Updates itself** from this repo's releases (no sign-in needed).
@@ -150,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.2.0**: Steel Toe Sam, a platformer; in Forklift Crossing you now drive the forklift; each game shows its keys under the screen; game fixes (no stuck keys, a pinball ball save, a ball that never crawls).
 - **2.1.0**: Five themes, each its own layout, with colours to choose from; Compact consoles; five waiting games that pause when you are needed. Also: the radar sweeps true, and animations no longer stutter.
 - **2.0.0**: One-tap decisions: when Claude asks you to choose, tap an option, here or on your phone. And Fleet on your phone, from your home screen.
 - **1.10.0**: Replies sent close together are all kept until Claude reads them, and Fleet says plainly when it cannot reach your projects. Also: a start with GitHub down no longer forgets the alerts you closed; the Drive tidy-up only removes Drive's own duplicate copies; updates need a matching checksum; the windows only ever show Fleet's own pages; readable contrast in every theme; Supercar has its own words; settings are saved safely.

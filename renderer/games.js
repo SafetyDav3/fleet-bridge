@@ -1,6 +1,6 @@
-// Fleet's waiting games: five small originals to play while Claude works. Forklift Crossing (get the coffee across
-// the shop floor), Flappy Gusset (a sheet-metal pigeon through the I-beams), Inbox Asteroids (clear the inbox),
-// Backlog Breaker (smash the to-do list) and Night Shift Pinball.
+// Fleet's waiting games: six small originals to play while Claude works. Forklift Crossing (drive the pallet to the
+// shipping dock), Flappy Gusset (a sheet-metal pigeon through the I-beams), Inbox Asteroids (clear the inbox),
+// Backlog Breaker (smash the to-do list), Night Shift Pinball and Steel Toe Sam (run to the punch clock).
 // One canvas, drawn in the theme's own colours, no libraries. A game pauses itself the moment a project needs you.
 (() => {
 'use strict';
@@ -42,17 +42,18 @@ function drawMsg(g) {
   }
 }
 function end(g, overText) {
-  g.over = true; g.overText = overText;
+  g.over = true; g.overText = overText; g.overAt = performance.now();
   if (g.score > (best[g.id] || 0)) { best[g.id] = g.score; g.newBest = true; store.set(best); }
 }
 
 // ===================================================== Forklift Crossing
 const COLS = 13, CW = W / COLS, ROWS = 10, CH = (H - 40) / ROWS, TOP = 40;
 const DESKS = [1, 4, 6, 8, 11];
-const FORK_QUIPS = ['OSHA would like a word.', 'Forklift 1, Coffee 0.', "That's a write-up.", 'Somebody get a mop.', 'Look both ways. Then look again.', 'Safety glasses would not have helped.'];
-const BELT_QUIPS = ['Into the scrap bin.', 'The coffee is now a part.', "That belt doesn't stop for anybody.", 'Swimming in hydraulic fluid. Gross.'];
+const FORK_QUIPS = ['Fender bender. Fill out the form.', 'Forklift vs forklift. Nobody wins.', 'Beep beep beep. Too late.', 'Pallet dropped. Everyone saw.', "That's a write-up.", 'Insurance would like a word.', 'The Roomba wins again.'];
+const BELT_QUIPS = ['Drove off the conveyor. Bold.', 'The scrap pit claims another forklift.', 'Forklifts do not float.', 'That belt does not stop for anybody.'];
 function forklift() {
-  const g = { id: 'forklift', title: 'FORKLIFT CROSSING', howto: 'Arrows or WASD: get the coffee to a desk', score: 0, lives: 3, level: 1, ready: true };
+  const g = { id: 'forklift', title: 'FORKLIFT CROSSING', howto: 'Drive the pallet to an open dock door. Ride the pallets over the conveyors.', score: 0, lives: 3, level: 1, ready: true,
+    controls: [[['↑', '↓', '←', '→'], 'drive'], [['Space'], 'start'], [['P'], 'pause'], [['Esc'], 'close']] };
   g.reset = () => { g.px = 6; g.py = ROWS - 1; g.fx = g.px * CW; g.top = ROWS - 1; g.time = 30; g.dead = 0; };
   g.build = () => {
     const sp = 1 + .18 * (g.level - 1);
@@ -60,6 +61,7 @@ function forklift() {
       { row: 1, belt: true, dir: 1, v: 70 * sp, len: 3, gap: 5.5 }, { row: 2, belt: true, dir: -1, v: 95 * sp, len: 2, gap: 4 }, { row: 3, belt: true, dir: 1, v: 55 * sp, len: 4, gap: 6.5 },
       { row: 5, dir: -1, v: 110 * sp, len: 2, gap: 5, kind: 'fork' }, { row: 6, dir: 1, v: 70 * sp, len: 1, gap: 3.5, kind: 'jack' }, { row: 7, dir: -1, v: 140 * sp, len: 2, gap: 6, kind: 'cart' },
       { row: 8, dir: 1, v: 90 * sp, len: 3, gap: 7, kind: 'lift' }];
+    if (g.level >= 2) g.lanes[4] = { row: 6, dir: 1, v: 190 * sp, len: 1, gap: 6, kind: 'roomba' };
     for (const L of g.lanes) { L.items = []; for (let x = rnd(0, L.gap) * CW; x < W + CW * 6; x += (L.len + rnd(L.gap * .6, L.gap * 1.3)) * CW) L.items.push(x); }
   };
   g.filled = []; g.build(); g.reset();
@@ -69,23 +71,23 @@ function forklift() {
     g.px = Math.max(0, Math.min(COLS - 1, Math.round(g.fx / CW) + m[0])); g.fx = g.px * CW; g.py = Math.max(0, Math.min(ROWS - 1, g.py + m[1]));
     if (g.py < g.top) { g.top = g.py; g.score += 10; }
   };
-  const die = q => { g.lives--; g.dead = 1.1; say(g, q); if (g.lives <= 0) end(g, 'THE COFFEE NEVER MADE IT'); };
+  const die = q => { g.lives--; g.dead = 1.1; say(g, q); if (g.lives <= 0) end(g, 'KEYS, PLEASE'); };
   g.update = dt => {
     if (g.ready || g.over) return;
     for (const L of g.lanes) { const span = W + CW * 12; L.items = L.items.map(x => { let n = x + L.dir * L.v * dt; if (L.dir > 0 && n > W + CW * 2) n -= span; if (L.dir < 0 && n < -CW * (L.len + 2)) n += span; return n; }); }
     if (g.dead > 0) { g.dead -= dt; if (g.dead <= 0 && !g.over) g.reset(); return; }
-    g.time -= dt; if (g.time <= 0) return die('The coffee went cold.');
+    g.time -= dt; if (g.time <= 0) return die('The truck left without you.');
     const L = g.lanes.find(l => l.row === g.py), x0 = g.fx + 10, x1 = g.fx + CW - 10;
     if (L && L.belt) {
       const on = L.items.some(x => x1 > x && x0 < x + L.len * CW);
       if (!on) return die(pick(BELT_QUIPS));
-      g.fx += L.dir * L.v * dt; if (g.fx < -CW / 2 || g.fx > W - CW / 2) return die('Rode the belt right out of the building.');
+      g.fx += L.dir * L.v * dt; if (g.fx < -CW / 2 || g.fx > W - CW / 2) return die('Rode the conveyor right out of the building.');
     } else if (L) { if (L.items.some(x => x1 > x + 6 && x0 < x + L.len * CW - 6)) return die(pick(FORK_QUIPS)); }
     if (g.py === 0) {
       const col = Math.round(g.fx / CW);
-      if (!DESKS.includes(col) || g.filled.includes(col)) return die(DESKS.includes(col) ? 'That desk already has a coffee.' : "That's the boss's chair.");
-      g.filled.push(col); g.score += 50 + Math.ceil(g.time) * 2; say(g, pick(['Delivered. Hot, mostly.', 'Coffee secured.', 'Productivity +1.', 'The office thanks you.']));
-      if (g.filled.length === DESKS.length) { g.level++; g.score += 200; g.filled = []; g.build(); say(g, 'Level ' + g.level + ': the forklifts heard about you.', 2.6); }
+      if (!DESKS.includes(col) || g.filled.includes(col)) return die(DESKS.includes(col) ? "That truck's already full." : "That's a wall, not a dock door.");
+      g.filled.push(col); g.score += 50 + Math.ceil(g.time) * 2; say(g, pick(['Delivered. The truck driver nods.', 'Pallet on the truck.', 'Shipping thanks you.', 'Not a scratch on it. Mostly.']));
+      if (g.filled.length === DESKS.length) { g.level++; g.score += 200; g.filled = []; g.build(); say(g, 'Level ' + g.level + ': rush hour on the shop floor.', 2.6); }
       g.reset();
     }
   };
@@ -94,21 +96,33 @@ function forklift() {
     cx.fillStyle = P.card; cx.fillRect(0, TOP, W, H - TOP);
     // the office desks, the belts' pit, the floor, the break room
     cx.fillStyle = P.pn; cx.fillRect(0, y(0), W, CH);
-    for (const c of DESKS) { cx.fillStyle = P.ln; cx.fillRect(c * CW + 4, y(0) + 6, CW - 8, CH - 12); cx.fillStyle = P.sk; cx.fillRect(c * CW + CW / 2 - 10, y(0) + 12, 20, 14); if (g.filled.includes(c)) mug(c * CW + CW / 2, y(0) + CH / 2 + 6, .7); }
-    text('OFFICE', 6, y(0) + 10, 11, P.mut, 'left');
+    cx.fillStyle = P.ln; cx.fillRect(0, y(0), W, CH);
+    for (const c of DESKS) { cx.fillStyle = P.bg; cx.fillRect(c * CW + 4, y(0) + 4, CW - 8, CH - 4); cx.strokeStyle = P.sk; cx.lineWidth = 2; for (let k = 1; k < 4; k++) { cx.beginPath(); cx.moveTo(c * CW + 6, y(0) + k * 12); cx.lineTo(c * CW + CW - 6, y(0) + k * 12); cx.stroke(); } if (g.filled.includes(c)) box(c * CW + CW / 2, y(0) + CH / 2 + 4); }
+    text('SHIPPING DOCK', 6, y(0) + 10, 11, P.mut, 'left');
     cx.fillStyle = P.bg; cx.fillRect(0, y(1), W, CH * 3);
     for (let r = 1; r <= 3; r++) { cx.strokeStyle = P.ln; cx.setLineDash([8, 10]); cx.beginPath(); cx.moveTo(0, y(r) + CH / 2); cx.lineTo(W, y(r) + CH / 2); cx.stroke(); cx.setLineDash([]); }
-    text('SCRAP BIN (do not fall in)', W - 8, y(1) + 8, 11, P.mut, 'right');
+    text('CONVEYORS: ride the pallets. The scrap pit is below.', W - 8, y(1) + 8, 11, P.mut, 'right');
     cx.fillStyle = P.pn; cx.fillRect(0, y(4), W, CH); text('SAFE WALKWAY', W / 2, y(4) + CH / 2, 14, P.mut);
     for (let r = 5; r <= 8; r++) { cx.strokeStyle = P.or; cx.globalAlpha = .35; cx.setLineDash([16, 14]); cx.beginPath(); cx.moveTo(0, y(r)); cx.lineTo(W, y(r)); cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1; }
-    cx.fillStyle = P.pn; cx.fillRect(0, y(9), W, CH); text('BREAK ROOM', 6, y(9) + 10, 11, P.mut, 'left');
+    cx.fillStyle = P.pn; cx.fillRect(0, y(9), W, CH); text('WAREHOUSE', 6, y(9) + 10, 11, P.mut, 'left');
     for (const L of g.lanes) for (const x of L.items) L.belt ? pallet(x, y(L.row), L.len) : vehicle(L.kind, x, y(L.row), L.len, L.dir);
-    if (!(g.dead > 0 && Math.floor(g.dead * 10) % 2)) mug(g.fx + CW / 2, y(g.py) + CH / 2, 1);
+    if (!(g.dead > 0 && Math.floor(g.dead * 10) % 2)) lift(g.fx + CW / 2, y(g.py) + CH / 2);
     hud(g);
     // the coffee's warmth: a bar that drains
-    cx.fillStyle = P.ln; cx.fillRect(W - 230, 10, 120, 14); cx.fillStyle = g.time > 10 ? P.or : P.rd; cx.fillRect(W - 230, 10, 120 * Math.max(0, g.time) / 30, 14); text('WARMTH', W - 236, 17, 12, P.mut, 'right');
+    cx.fillStyle = P.ln; cx.fillRect(W - 230, 10, 120, 14); cx.fillStyle = g.time > 10 ? P.or : P.rd; cx.fillRect(W - 230, 10, 120 * Math.max(0, g.time) / 30, 14); text('SHIFT', W - 236, 17, 12, P.mut, 'right');
     drawMsg(g);
   };
+  function lift(x, y) {
+    cx.save(); cx.translate(x, y);
+    cx.fillStyle = P.mut; cx.fillRect(-9, -26, 4, 16); cx.fillRect(5, -26, 4, 16);              // the forks
+    box(0, -22);
+    cx.fillStyle = '#ffd23f'; cx.fillRect(-14, -10, 28, 30);                                    // the body, forklift yellow
+    cx.fillStyle = P.bg; cx.fillRect(-10, -6, 20, 12); cx.fillStyle = '#ffd23f'; cx.fillRect(-10, -8, 20, 3);   // the cab and its roof bar
+    cx.fillStyle = '#2b2b2b'; for (const [wx, wy] of [[-17, -6], [13, -6], [-17, 10], [13, 10]]) cx.fillRect(wx, wy, 4, 9);   // wheels
+    cx.fillStyle = P.rd; cx.fillRect(-3, 16, 6, 3);                                             // the beeping light
+    cx.restore();
+  }
+  function box(x, y) { cx.fillStyle = '#8a5a2b'; cx.fillRect(x - 12, y - 8, 24, 16); cx.strokeStyle = '#5e3c1a'; cx.lineWidth = 2; cx.strokeRect(x - 12, y - 8, 24, 16); cx.beginPath(); cx.moveTo(x - 12, y); cx.lineTo(x + 12, y); cx.stroke(); }
   function mug(x, y, s) {
     cx.save(); cx.translate(x, y); cx.scale(s, s);
     cx.fillStyle = P.ink; cx.fillRect(-12, -10, 22, 24); cx.strokeStyle = P.ink; cx.lineWidth = 4; cx.beginPath(); cx.arc(12, 2, 6, -Math.PI / 2, Math.PI / 2); cx.stroke();
@@ -121,6 +135,7 @@ function forklift() {
     cx.fillStyle = '#5e3c1a'; for (let i = 0; i < len * 3; i++) cx.fillRect(x + 8 + i * (len * CW - 16) / (len * 3), y + 12, 4, CH - 24);
   }
   function vehicle(kind, x, y, len, dir) {
+    if (kind === 'roomba') { cx.fillStyle = P.mut; cx.beginPath(); cx.arc(x + CW / 2, y + CH / 2, 16, 0, 7); cx.fill(); cx.fillStyle = P.gn; cx.beginPath(); cx.arc(x + CW / 2 + (dir > 0 ? 8 : -8), y + CH / 2, 3, 0, 7); cx.fill(); return; }
     const w = len * CW - 8, c = kind === 'fork' ? P.or : kind === 'cart' ? P.sk : kind === 'lift' ? P.li : P.gn;
     cx.save(); cx.translate(x + 4 + (dir < 0 ? w : 0), y + 8); cx.scale(dir < 0 ? -1 : 1, 1);
     cx.fillStyle = c; cx.fillRect(0, 10, w * .75, CH - 26);
@@ -136,8 +151,10 @@ function forklift() {
 // ===================================================== Flappy Gusset
 const GUSSET_QUIPS = ['Not to spec.', 'Gusset has left the building.', 'That beam was load-bearing. So was Gusset.', 'Somebody weld that back together.', 'Rejected at QC.', 'Pigeon down. Repeat: pigeon down.'];
 function gusset() {
-  const g = { id: 'gusset', title: 'FLAPPY GUSSET', howto: 'Space, Up or click to flap between the I-beams', score: 0, ready: true };
-  g.y = H / 2; g.vy = 0; g.beams = []; g.t = 0; g.flap = 0; g.ground = 0;
+  const g = { id: 'gusset', title: 'FLAPPY GUSSET', howto: 'Space, Up or click to flap between the I-beams', score: 0, ready: true,
+    controls: [[['Space', '↑', 'click'], 'flap'], [['P'], 'pause'], [['Esc'], 'close']] };
+  g.y = H / 2; g.vy = 0; g.beams = []; g.t = 1; g.flap = 0; g.ground = 0;
+  g.onStart = () => { g.vy = -430; g.flap = .18; };
   g.key = k => { if (g.ready || g.over) return; if (k === 'up' || k === 'action') { g.vy = -430; g.flap = .18; } };
   g.update = dt => {
     if (g.ready || g.over) return;
@@ -173,7 +190,8 @@ const MAIL_MID = ['FYI', 'Re: Re:', 'Fwd:', 'cc: all', '1 more thing'];
 const MAIL_SMALL = ['?', '!', 're', 'fwd', 'cc'];
 const SHIP_QUIPS = ["You've been added to a meeting.", 'Out of office.', 'Marked as spam.', 'Inbox zero is a myth.', 'Your calendar is now full.'];
 function asteroids() {
-  const g = { id: 'inbox', title: 'INBOX ASTEROIDS', howto: 'Left/Right to turn, Up to thrust, Space to reply (fire)', score: 0, lives: 3, wave: 0, ready: true };
+  const g = { id: 'inbox', title: 'INBOX ASTEROIDS', howto: 'Left/Right to turn, Up to thrust, Space to reply (fire)', score: 0, lives: 3, wave: 0, ready: true,
+    controls: [[['←', '→'], 'turn'], [['↑'], 'thrust'], [['Space'], 'reply (fire)'], [['P'], 'pause'], [['Esc'], 'close']] };
   const ship = () => ({ x: W / 2, y: H / 2 + 20, vx: 0, vy: 0, a: -Math.PI / 2, safe: 2 });
   g.s = ship(); g.shots = []; g.rocks = []; g.cool = 0; g.boom = [];
   const rock = (x, y, size, label) => { const sp = rnd(40, 90) * (4 - size) * .6 + 20 * g.wave; const a = rnd(0, Math.PI * 2);
@@ -234,7 +252,8 @@ function asteroids() {
 // ===================================================== Backlog Breaker
 const TICKETS = ['Fix the printer', 'TPS report', 'Update QuickBooks', 'Reply to Bob', 'Clean the break room', 'Order steel', 'Safety meeting', 'Expense report', 'Password reset', 'Label the bins', 'Sweep bay 3', 'Inventory count', 'Call the vendor', 'New hire forms', 'Calibrate the scale', 'Find the tape measure'];
 function breaker() {
-  const g = { id: 'backlog', title: 'BACKLOG BREAKER', howto: 'Left/Right or the mouse to move, Space to launch', score: 0, lives: 3, level: 1, ready: true };
+  const g = { id: 'backlog', title: 'BACKLOG BREAKER', howto: 'Left/Right or the mouse to move, Space to launch', score: 0, lives: 3, level: 1, ready: true,
+    controls: [[['←', '→', 'mouse'], 'move'], [['Space'], 'launch'], [['P'], 'pause'], [['Esc'], 'close']] };
   const COLS = 8, BW = (W - 40) / COLS, BH = 30;
   g.pw = 120; g.px = W / 2; g.balls = []; g.drops = []; g.wide = 0;
   g.wall = () => { g.bricks = []; const rows = Math.min(7, 3 + g.level); for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) g.bricks.push({ x: 20 + c * BW, y: 70 + r * (BH + 6), hp: r < g.level - 1 ? 2 : 1, label: pick(TICKETS) }); };
@@ -260,6 +279,10 @@ function breaker() {
           break;
         }
       }
+    }
+    for (const b of g.balls) if (!b.stuck) {
+      let sp = Math.hypot(b.vx, b.vy); if (sp < 300) { b.vx *= 300 / sp; b.vy *= 300 / sp; sp = 300; }
+      if (Math.abs(b.vy) < sp * .3) { const sgn = b.vy < 0 ? -1 : 1; b.vy = sgn * sp * .3; b.vx = Math.sign(b.vx || 1) * Math.sqrt(sp * sp - b.vy * b.vy); }
     }
     g.balls = g.balls.filter(b => b.y < H + 20);
     for (const d of g.drops) {
@@ -292,14 +315,15 @@ function breaker() {
 
 // ===================================================== Night Shift Pinball
 function pinball() {
-  const g = { id: 'pinball', title: 'NIGHT SHIFT PINBALL', howto: 'Left/Right (or Z and /) for the flippers, hold Space to pull the plunger', score: 0, lives: 3, ready: true };
+  const g = { id: 'pinball', title: 'NIGHT SHIFT PINBALL', howto: 'Left/Right (or Z and /) for the flippers, hold Space to pull the plunger', score: 0, lives: 3, ready: true,
+    controls: [[['←', 'Z'], 'left flipper'], [['→', '/'], 'right flipper'], [['Space'], 'hold, let go to launch'], [['P'], 'pause'], [['Esc'], 'close']] };
   const R = 10, GR = 900;
   // the table: walls as line segments; a launch lane on the right
   const segs = [[40, 560, 40, 120], [40, 120, 120, 50], [120, 50, 640, 50], [640, 50, 720, 120], [720, 120, 720, 580], [680, 580, 680, 180], [680, 180, 640, 140],
     [40, 470, 200, 540], [640, 470, 480, 540], [110, 380, 110, 440], [110, 440, 190, 480], [570, 380, 570, 440], [570, 440, 490, 480]];
   const bumpers = [{ x: 260, y: 200, r: 30, label: 'LASER', pts: 100 }, { x: 420, y: 200, r: 30, label: 'WELDER', pts: 100 }, { x: 340, y: 300, r: 30, label: 'PRESS BRAKE', pts: 150 }, { x: 180, y: 290, r: 22, label: 'SAW', pts: 50 }, { x: 500, y: 290, r: 22, label: 'DRILL', pts: 50 }];
   const fl = [{ x: 200, y: 540, len: 110, side: 1, a: .5, rest: .5, up: -.45, w: 0 }, { x: 480, y: 540, len: 110, side: -1, a: .5, rest: .5, up: -.45, w: 0 }];
-  g.serve = () => { g.ball = { x: 700, y: 560, vx: 0, vy: 0, inLane: true }; g.pull = 0; };
+  g.serve = () => { g.ball = { x: 700, y: 560, vx: 0, vy: 0, inLane: true }; g.pull = 0; g.save = 0; };
   g.serve(); g.flash = [];
   g.key = () => {};
   const hitSeg = (b, x1, y1, x2, y2, bounce, kick) => {
@@ -316,7 +340,7 @@ function pinball() {
     if (g.ready || g.over) return;
     for (const f of fl) { const want = (f.side > 0 ? keys.left : keys.right) ? f.up : f.rest, prev = f.a; f.a += Math.sign(want - f.a) * Math.min(Math.abs(want - f.a), 14 * dt); f.w = (f.a - prev) / dt; }
     const b = g.ball;
-    if (b.inLane) { if (keys.action) g.pull = Math.min(1, g.pull + dt * 1.2); else if (g.pull > 0) { b.vy = -(600 + g.pull * 700); b.inLane = false; g.pull = 0; } b.y = 560 + g.pull * 20; return; }
+    if (b.inLane) { if (keys.action) g.pull = Math.min(1, g.pull + dt * 1.2); else if (g.pull > 0) { b.vy = -(600 + g.pull * 700); b.inLane = false; g.pull = 0; if (!g.saveUsed) g.save = 4; } b.y = 560 + g.pull * 20; return; }
     for (let i = 0; i < 6; i++) {
       const h = dt / 6; b.vy += GR * h; b.x += b.vx * h; b.y += b.vy * h;
       for (const s2 of segs) hitSeg(b, s2[0], s2[1], s2[2], s2[3], .5);
@@ -329,9 +353,10 @@ function pinball() {
       const v = Math.hypot(b.vx, b.vy); if (v > 1400) { b.vx *= 1400 / v; b.vy *= 1400 / v; }
     }
     for (const x of g.flash) x.t -= dt; g.flash = g.flash.filter(x => x.t > 0);
-    if (b.x < 670) b.left = true;
-    if (!b.left && b.vy > 0 && b.x > 680 && b.y > 540) { b.inLane = true; b.vx = b.vy = 0; b.x = 700; return; }   // a weak launch rolls back: try again, no ball lost
-    if (b.y > H + 20 || (b.x > 680 && b.y > 590)) { g.lives--; say(g, pick(['Drain. The forklift will get it.', 'Lost it in the scrap bin.', 'That ball clocked out early.', 'TILT? We do not do that here.']), 2.2); if (g.lives <= 0) end(g, 'LAST CALL'); else g.serve(); }
+    g.save = Math.max(0, g.save - dt);
+    if (b.vy > 0 && b.x > 680 && b.y > 540) { b.inLane = true; b.vx = b.vy = 0; b.x = 700; return; }   // back in the lane: onto the plunger, no ball lost
+    if (b.y > H + 20 && g.save > 0) { g.saveUsed = true; say(g, 'Ball saved. Lucky.', 1.6); const keep = g.score; g.serve(); g.score = keep; return; }
+    if (b.y > H + 20 || (b.x > 680 && b.y > 590)) { g.lives--; say(g, pick(['Drain. The forklift will get it.', 'Lost it in the scrap bin.', 'That ball clocked out early.', 'TILT? We do not do that here.']), 2.2); if (g.lives <= 0) end(g, 'LAST CALL'); else { g.serve(); g.saveUsed = false; } }
   };
   g.draw = () => {
     cx.fillStyle = P.card; cx.fillRect(0, 34, W, H - 34);
@@ -347,8 +372,151 @@ function pinball() {
   return g;
 }
 
+
+// ===================================================== Steel Toe Sam (a platformer)
+// The level is made from a seed, piece by piece, with rules that keep it beatable: gaps of 2 or 3 tiles, steps of
+// at most 2, spikes of at most 2 on flat ground, platforms no higher than a jump.
+const T = 40, ROWS_S = 15;
+function seeded(n) { let a = n * 2654435761 >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeLevel(n) {
+  const r = seeded(n + 7), ri = (a, b) => a + Math.floor(r() * (b - a + 1)), cols = 120 + n * 25;
+  const g = Array.from({ length: ROWS_S }, () => Array(cols).fill('.'));
+  const ground = (x, top) => { for (let y = top; y < ROWS_S; y++) g[y][x] = '#'; };
+  let x = 0, top = 12, lastGap = true; const items = [];
+  for (; x < 10; x++) ground(x, top);
+  while (x < cols - 16) {
+    const kind = r();
+    if (kind < .18 && !lastGap) { x += ri(2, 3); lastGap = true; continue; }                       // a gap
+    const afterGap = lastGap; lastGap = false;
+    if (kind < .32) { let nt = Math.max(9, Math.min(12, top + ri(-2, 2))); if (afterGap) nt = Math.max(nt, top); /* never land a jump on higher ground */ top = nt; for (let i = ri(3, 6); i > 0; i--) ground(x++, top); continue; }   // a step
+    const len = ri(5, 9), start = x;
+    for (let i = 0; i < len; i++) ground(x++, top);
+    if (kind < .5) {                                                                                  // a platform with bolts, maybe a crate
+      const py = top - ri(3, 4), px = start + 1, pl = Math.min(len - 2, ri(3, 5));
+      for (let i = 0; i < pl; i++) { g[py][px + i] = '='; if (py - 1 >= 0) g[py - 1][px + i] = 'o'; }
+      if (r() < .6) g[py][px + ri(0, pl - 1)] = '?';
+    } else if (kind < .7) { items.push({ t: r() < .65 ? 'vac' : 'screw', x: (start + len - 2) * T, y: (top - 1) * T }); for (let i = start + 1; i < start + 4; i++) g[top - 3][i] = 'o'; }
+    else if (kind < .82) { const sx = start + ri(2, Math.max(2, len - 3)); g[top - 1][sx] = '^'; if (r() < .5 && sx + 1 < start + len - 1) g[top - 1][sx + 1] = '^'; }
+    else { for (let i = 0; i < 3; i++) g[top - 4][start + 2 + i] = i === 1 ? '?' : '='; }
+  }
+  for (; x < cols; x++) ground(x, top);
+  const flag = cols - 6; g[top - 1][flag] = 'F';
+  return { g, cols, items, flagX: flag * T, startY: (12 - 1) * T };
+}
+const SAM_HURT = ['Wear your steel toes.', "That's going in the incident log.", 'Sam needs a minute.', 'OSHA has entered the chat.', 'Walk it off, Sam.'];
+function sam() {
+  const g = { id: 'sam', title: 'STEEL TOE SAM', howto: 'Run to the punch clock before quitting time. Stomp the shop vacs.', score: 0, lives: 3, level: 1, ready: true, bolts: 0,
+    controls: [[['←', '→'], 'run'], [['↑', 'Space'], 'jump (hold for higher)'], [['P'], 'pause'], [['Esc'], 'close']] };
+  const solid = c => c === '#' || c === '=' || c === '?' || c === 'x';
+  g.load = () => { const L = makeLevel(g.level); g.L = L; g.mobs = L.items.map(m => ({ ...m, vx: m.t === 'vac' ? -60 : -130, w: 34, h: m.t === 'vac' ? 30 : 26, alive: true })); g.pops = []; g.time = 150; g.spawn(); };
+  g.spawn = () => { g.p = { x: 2 * T, y: g.L.startY - 40, vx: 0, vy: 0, w: 24, h: 36, ground: false, coyote: 0, buf: 0, face: 1, hat: g.p ? g.p.hat : false, hurt: 0, run: 0 }; g.cam = 0; g.dead = 0; };
+  g.load();
+  const tile = (tx, ty) => (ty < 0 || ty >= ROWS_S || tx < 0 || tx >= g.L.cols) ? (ty >= ROWS_S ? '.' : '#') : g.L.g[ty][tx];
+  const hit = (o, ax) => {       // move o along one axis and stop it at solid tiles
+    const x0 = Math.floor(o.x / T), x1 = Math.floor((o.x + o.w - 1) / T), y0 = Math.floor(o.y / T), y1 = Math.floor((o.y + o.h - 1) / T);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      if (!solid(tile(tx, ty))) continue;
+      if (ax === 'x') { if (o.vx > 0) o.x = tx * T - o.w; else if (o.vx < 0) o.x = (tx + 1) * T; o.vx = 0; return 'x'; }
+      if (o.vy > 0) { o.y = ty * T - o.h; o.vy = 0; return 'down'; }
+      if (o.vy < 0) { o.y = (ty + 1) * T; o.vy = 0; return { up: true, tx, ty }; }
+    }
+    return null;
+  };
+  const hurt = (why, fatal) => {
+    const p = g.p; if (p.hurt > 0 || g.dead) return;
+    if (p.hat && !fatal) { p.hat = false; p.hurt = 1.5; say(g, 'Lost the hard hat. Still got the steel toes.', 1.6); return; }
+    g.lives--; g.dead = 1.4; say(g, why || pick(SAM_HURT), 2); if (g.lives <= 0) end(g, 'SENT HOME EARLY');
+  };
+  g.key = (k, down) => { if (k === 'up' || k === 'action') g.p.buf = .12; };
+  g.update = dt => {
+    if (g.ready || g.over) return;
+    if (g.dead > 0) { g.dead -= dt; if (g.dead <= 0 && !g.over) g.spawn(); return; }
+    const p = g.p, run = keys.left ? -1 : keys.right ? 1 : 0, max = p.coffee > 0 ? 420 : 300, jumpHeld = keys.up || keys.action;
+    g.time -= dt; if (g.time <= 0) { g.time = 150; hurt('Quitting time. Sam missed the punch clock.', true); }
+    p.coffee = Math.max(0, (p.coffee || 0) - dt); p.hurt = Math.max(0, p.hurt - dt);
+    const acc = p.ground ? 2600 : 1600;
+    if (run) { p.vx += run * acc * dt; p.face = run; } else { const f = (p.ground ? 2600 : 600) * dt; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
+    p.vx = Math.max(-max, Math.min(max, p.vx));
+    p.coyote = p.ground ? .09 : p.coyote - dt; p.buf -= dt;
+    if (p.buf > 0 && p.coyote > 0) { p.vy = -760; p.buf = 0; p.coyote = 0; p.ground = false; }
+    p.vy += (p.vy < 0 && jumpHeld ? 1350 : 2300) * dt; p.vy = Math.min(p.vy, 900);
+    p.x += p.vx * dt; hit(p, 'x'); if (p.x < 0) { p.x = 0; p.vx = 0; }
+    p.y += p.vy * dt; const h2 = hit(p, 'y'); p.ground = h2 === 'down';
+    if (h2 && h2.up && tile(h2.tx, h2.ty) === '?') {                      // a crate hit from below: a bolt, a hard hat or a coffee
+      g.L.g[h2.ty][h2.tx] = 'x'; const roll = Math.random();
+      g.pops.push({ x: h2.tx * T + 8, y: h2.ty * T - 30, vy: -260, kind: roll < .2 && !p.hat ? 'hat' : roll < .35 ? 'coffee' : 'bolt', t: 0 });
+    }
+    p.run += Math.abs(p.vx) * dt;
+    // bolts, spikes and the punch clock, from the tiles Sam overlaps
+    for (let ty = Math.floor(p.y / T); ty <= Math.floor((p.y + p.h - 1) / T); ty++) for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++) {
+      const c = tile(tx, ty);
+      if (c === 'o') { g.L.g[ty][tx] = '.'; g.score += 10; if (++g.bolts % 100 === 0) { g.lives++; say(g, '100 bolts. Extra life. Do not ask how.', 1.6); } }
+      if (c === '^' && p.y + p.h > ty * T + 18) hurt(pick(['Sharp scrap. Should have been in the bin.', 'Deburr your scrap, people.']));
+    }
+    if (p.x + p.w > g.L.flagX && !g.dead) { g.score += 1000 + Math.ceil(g.time) * 5; g.level++; say(g, pick(['Clocked out. See you tomorrow.', 'Punched out on time. A miracle.', 'Overtime avoided.']), 2.4); g.load(); return; }
+    if (p.y > ROWS_S * T + 60) return hurt('Fell in the pit. The pit was not on the drawing.', true);
+    for (const o of g.pops) {
+      o.t += dt; if (o.kind === 'bolt') { o.vy += 900 * dt; o.y += o.vy * dt; if (o.t > .5) { o.gone = true; g.score += 10; g.bolts++; } continue; }
+      o.vy = Math.min(o.vy + 900 * dt, 400); o.y += o.vy * dt; const tb = Math.floor((o.y + 24) / T), tx2 = Math.floor((o.x + 12) / T); if (solid(tile(tx2, tb))) { o.y = tb * T - 24; o.vy = 0; }
+      if (Math.abs(o.x + 12 - (p.x + p.w / 2)) < 24 && Math.abs(o.y + 12 - (p.y + p.h / 2)) < 30) { o.gone = true; if (o.kind === 'hat') { p.hat = true; say(g, 'Hard hat on. One free mistake.', 1.6); } else { p.coffee = 8; say(g, 'Coffee! Sam is unstoppable. For 8 seconds.', 1.6); } }
+    }
+    g.pops = g.pops.filter(o => !o.gone);
+    for (const m of g.mobs) {
+      if (!m.alive) continue;
+      if (Math.abs(m.x - p.x) > W * 1.2) continue;                     // asleep until Sam is near
+      m.vy = (m.vy || 0) + 2000 * dt; const pv = m.vx; m.x += m.vx * dt; if (hit(m, 'x')) m.vx = -pv;
+      m.y += m.vy * dt; const mh = hit(m, 'y');
+      if (m.t === 'vac' && mh === 'down') { const ahead = Math.floor((m.vx > 0 ? m.x + m.w + 2 : m.x - 2) / T), below = Math.floor((m.y + m.h + 2) / T); if (!solid(tile(ahead, below))) m.vx = -m.vx; }
+      if (m.y > ROWS_S * T + 100) m.alive = false;
+      if (p.x < m.x + m.w && p.x + p.w > m.x && p.y < m.y + m.h && p.y + p.h > m.y) {
+        if (p.vy > 60 && p.y + p.h - m.y < 22) { m.alive = false; p.vy = jumpHeld ? -720 : -460; g.score += 100; if (Math.random() < .3) say(g, pick(['Shop vac: emptied.', 'Screw: tightened.', 'Stomped. Very professional.']), 1.2); }
+        else hurt(m.t === 'vac' ? 'Sucked up by the shop vac.' : 'Tripped on a loose screw.');
+      }
+    }
+    g.cam = Math.max(0, Math.min(g.L.cols * T - W, p.x - W * .4));
+  };
+  g.draw = () => {
+    const cam = g.cam, y0 = 34 - 0;
+    cx.fillStyle = P.card; cx.fillRect(0, 34, W, H - 34);
+    cx.save(); cx.beginPath(); cx.rect(0, 34, W, H - 34); cx.clip();
+    // far away: shelving, moving slower than the floor
+    cx.fillStyle = P.pn; for (let i = -1; i < 8; i++) { const sx = i * 160 - (cam * .3) % 160; cx.fillRect(sx, 150, 110, 300); cx.fillStyle = P.ln; for (let k = 0; k < 4; k++) cx.fillRect(sx, 170 + k * 70, 110, 6); cx.fillStyle = P.pn; }
+    const t0 = Math.floor(cam / T), t1 = t0 + Math.ceil(W / T) + 1;
+    for (let ty = 0; ty < ROWS_S; ty++) for (let tx = t0; tx <= t1; tx++) {
+      const c = tile(tx, ty), X = tx * T - cam, Y = ty * T + y0 - 34 + 0;
+      if (c === '#') { cx.fillStyle = P.ln; cx.fillRect(X, Y, T, T); if (tile(tx, ty - 1) !== '#') { cx.fillStyle = P.sk; cx.fillRect(X, Y, T, 5); } }
+      else if (c === '=') { cx.fillStyle = P.sk; cx.fillRect(X, Y, T, 7); cx.fillRect(X, Y + T - 7, T, 7); cx.fillRect(X + T / 2 - 3, Y, 6, T); }
+      else if (c === '?' || c === 'x') { cx.fillStyle = c === '?' ? P.or : P.ln; cx.fillRect(X + 2, Y + 2, T - 4, T - 4); if (c === '?') text('PO', X + T / 2, Y + T / 2 + 1, 15, P.bg, 'center', 900); }
+      else if (c === 'o') { cx.strokeStyle = P.or; cx.lineWidth = 3; cx.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; cx.lineTo(X + 20 + Math.cos(a) * 9, Y + 20 + Math.sin(a) * 9); } cx.closePath(); cx.stroke(); }
+      else if (c === '^') { cx.fillStyle = P.mut; for (let k = 0; k < 3; k++) { cx.beginPath(); cx.moveTo(X + k * 13 + 1, Y + T); cx.lineTo(X + k * 13 + 7, Y + 14); cx.lineTo(X + k * 13 + 13, Y + T); cx.fill(); } }
+      else if (c === 'F') { cx.fillStyle = P.li; cx.fillRect(X + 6, Y - 40, 28, 80); cx.fillStyle = P.bg; cx.beginPath(); cx.arc(X + 20, Y - 20, 10, 0, 7); cx.fill(); cx.strokeStyle = P.li; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(X + 20, Y - 20); cx.lineTo(X + 20, Y - 27); cx.moveTo(X + 20, Y - 20); cx.lineTo(X + 25, Y - 20); cx.stroke(); text('PUNCH OUT', X + 20, Y - 52, 12, P.li, 'center', 800); }
+    }
+    for (const o of g.pops) { const X = o.x - cam; if (o.kind === 'bolt') { cx.strokeStyle = P.or; cx.lineWidth = 3; cx.beginPath(); cx.arc(X + 12, o.y + 12, 8, 0, 7); cx.stroke(); } else if (o.kind === 'hat') { cx.fillStyle = '#ffd23f'; cx.beginPath(); cx.arc(X + 12, o.y + 18, 12, Math.PI, 0); cx.fill(); cx.fillRect(X - 2, o.y + 17, 28, 4); } else { cx.fillStyle = P.ink; cx.fillRect(X + 3, o.y + 4, 16, 20); cx.strokeStyle = P.ink; cx.lineWidth = 3; cx.beginPath(); cx.arc(X + 20, o.y + 14, 5, -1.5, 1.5); cx.stroke(); } }
+    for (const m of g.mobs) {
+      if (!m.alive) continue; const X = m.x - cam;
+      if (m.t === 'vac') { cx.fillStyle = P.rd; cx.fillRect(X, m.y + 6, m.w, m.h - 6); cx.fillStyle = P.bg; cx.fillRect(X + 6, m.y + 12, 8, 6); cx.fillRect(X + 20, m.y + 12, 8, 6); cx.strokeStyle = P.mut; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(X + m.w / 2, m.y + 6); cx.quadraticCurveTo(X + m.w / 2 + 20 * Math.sign(m.vx), m.y - 14, X + m.w / 2 + 26 * Math.sign(m.vx), m.y + 4); cx.stroke(); }
+      else { cx.save(); cx.translate(X + 13, m.y + 13); cx.rotate(m.x / 13); cx.fillStyle = P.mut; cx.beginPath(); cx.arc(0, 0, 13, 0, 7); cx.fill(); cx.fillStyle = P.bg; cx.fillRect(-10, -2, 20, 4); cx.restore(); }
+    }
+    const p = g.p;
+    if (!(p.hurt > 0 && Math.floor(p.hurt * 12) % 2) && !(g.dead > 0 && Math.floor(g.dead * 10) % 2)) {
+      const X = p.x - cam, Y = p.y, leg = p.ground ? Math.sin(p.run / 9) * 6 : 4;
+      cx.fillStyle = P.ink; cx.fillRect(X + 4, Y + 28, 6, 8 + leg * .3); cx.fillRect(X + 14, Y + 28, 6, 8 - leg * .3);        // legs
+      cx.fillStyle = '#2b2b2b'; cx.fillRect(X + 2 + leg * .4, Y + 34, 10, 4); cx.fillRect(X + 12 - leg * .4, Y + 34, 10, 4);  // steel toes
+      cx.fillStyle = p.coffee > 0 ? P.gn : P.or; cx.fillRect(X + 2, Y + 12, 20, 17);                                          // the vest
+      cx.fillStyle = '#e9c39b'; cx.fillRect(X + 5, Y + 2, 14, 11);                                                              // face
+      cx.fillStyle = P.bg; cx.fillRect(X + (p.face > 0 ? 14 : 7), Y + 5, 3, 3);
+      if (p.hat) { cx.fillStyle = '#ffd23f'; cx.beginPath(); cx.arc(X + 12, Y + 4, 10, Math.PI, 0); cx.fill(); cx.fillRect(X, Y + 3, 24, 3); }
+    }
+    cx.restore();
+    hud(g); text('LEVEL ' + g.level + '  ·  BOLTS ' + g.bolts + '  ·  QUITTING TIME ' + Math.max(0, Math.ceil(g.time)), W / 2 + 150, 18, 13, P.mut);
+    drawMsg(g);
+  };
+  return g;
+}
+
 const GAMES = [
-  { id: 'forklift', make: forklift, name: 'Forklift Crossing', pitch: 'Get a hot coffee from the break room to a desk, past forklifts, the golf cart and a conveyor belt that does not care.' },
+  { id: 'sam', make: sam, name: 'Steel Toe Sam', pitch: 'Run, jump and stomp across the shop to the punch clock before quitting time. Shop vacs bite. PO crates hide coffee and hard hats.' },
+  { id: 'forklift', make: forklift, name: 'Forklift Crossing', pitch: 'Drive a forklift and its pallet to the shipping dock, past golf carts, pallet jacks, other forklifts and a Roomba with a grudge. Ride the conveyors.' },
   { id: 'gusset', make: gusset, name: 'Flappy Gusset', pitch: 'A pigeon cut from 1/4" plate flaps through the I-beams. Every tenth beam passes QC.' },
   { id: 'inbox', make: asteroids, name: 'Inbox Asteroids', pitch: 'Blast "Quick question?" emails out of the sky. Reply-alls split into three. Inbox zero lasts about four seconds.' },
   { id: 'backlog', make: breaker, name: 'Backlog Breaker', pitch: 'Smash the to-do list one ticket at a time. Catch Overtime for more balls; avoid the Meeting, which slows everything down.' },
@@ -361,7 +529,7 @@ function build() {
   ov.innerHTML = '<div class="gbar"><h2>Waiting games</h2><span class="gnote" id="gNote" role="status"></span><button class="btn gh" id="gMenu" hidden>All games</button><button class="btn gh" id="gClose">Close (Esc)</button></div>' +
     '<div class="glist" id="gList"></div>' +
     '<div class="gplay" id="gPlay" hidden><canvas id="gCanvas" width="' + W + '" height="' + H + '" tabindex="0"></canvas>' +
-    '<div class="gwait" id="gWait" hidden role="alert"><b id="gWho"></b><span id="gWhat"></span><div><button class="btn or" id="gAnswer">Answer now</button><button class="btn gh" id="gKeep">Keep playing</button></div></div></div>';
+    '<div class="gkeys" id="gKeys" aria-label="Controls"></div><div class="gwait" id="gWait" hidden role="alert"><b id="gWho"></b><span id="gWhat"></span><div><button class="btn or" id="gAnswer">Answer now</button><button class="btn gh" id="gKeep">Keep playing</button></div></div></div>';
   document.body.appendChild(ov);
   cv = $('gCanvas'); cx = cv.getContext('2d');
   $('gClose').onclick = close; $('gMenu').onclick = menu;
@@ -369,8 +537,15 @@ function build() {
   $('gAnswer').onclick = () => { const id = pending && pending.id; close(); if (id && window.fleetGo) window.fleetGo(id, 'reply'); };
   $('gList').addEventListener('click', e => { const b = e.target.closest('[data-game]'); if (b) play(b.dataset.game); });
   cv.addEventListener('pointermove', e => { if (game && game.pointer) { const r = cv.getBoundingClientRect(); game.pointer((e.clientX - r.left) * W / r.width); } });
-  cv.addEventListener('pointerdown', () => { if (!game) return; if (game.ready || game.over) start(); else game.key('action', true); });
+  $('gPlay').addEventListener('pointerdown', () => cv.focus());
+  cv.addEventListener('pointerdown', () => { if (paused && $('gWait').hidden) { paused = false; return; } if (!game) return; if (game.ready || game.over) start(); else game.key('action', true); });
 }
+const KEYOF = { '↑': 'up', '↓': 'down', '←': 'left', '→': 'right', W: 'up', Space: 'action', Z: 'left', '/': 'right' };
+function keysUI() {
+  const el = $('gKeys'); if (!el || !game) return;
+  el.innerHTML = (game.controls || []).map(([ks, what]) => '<span class="gk">' + ks.map(k => '<kbd' + (KEYOF[k] ? ' data-k="' + KEYOF[k] + '"' : '') + '>' + k + '</kbd>').join('') + '<em>' + what + '</em></span>').join('');
+}
+function keysLit() { const el = $('gKeys'); if (el) el.querySelectorAll('kbd[data-k]').forEach(k => k.classList.toggle('on', !!keys[k.dataset.k])); }
 function menu() {
   stop(); game = null; $('gPlay').hidden = true; $('gList').hidden = false; $('gMenu').hidden = true;
   $('gList').innerHTML = GAMES.map(x => '<button class="gcard" data-game="' + x.id + '"><b>' + x.name + '</b><span>' + x.pitch + '</span><em>Best: ' + (best[x.id] || 0) + '</em></button>').join('');
@@ -380,9 +555,9 @@ function play(id) {
   const G = GAMES.find(x => x.id === id); if (!G) return;
   P = palette(); game = G.make(); $('gList').hidden = true; $('gPlay').hidden = false; $('gMenu').hidden = false; $('gWait').hidden = true; paused = false;
   cv.setAttribute('aria-label', G.name + '. ' + game.howto + '. Space to start, P to pause, Esc to close.');
-  cv.focus(); loop();
+  keysUI(); cv.focus(); loop();
 }
-function start() { if (!game) return; const id = game.id; if (game.over) { game = GAMES.find(x => x.id === id).make(); } game.ready = false; }
+function start() { if (!game) return; const id = game.id; if (game.over) { if (performance.now() - (game.overAt || 0) < 900) return; game = GAMES.find(x => x.id === id).make(); keysUI(); } game.ready = false; if (game.onStart) game.onStart(); }
 function stop() { cancelAnimationFrame(raf); raf = 0; }
 function loop() {
   stop(); last = performance.now();
@@ -419,13 +594,15 @@ const KEYMAP = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', 
 addEventListener('keydown', e => {
   if (!ov || ov.hidden) return;
   if (e.key === 'Escape') { e.preventDefault(); return close(); }
-  if (!game || !$('gWait').hidden || document.activeElement !== cv) return;
+  if (!game || !$('gWait').hidden) return;
+  const ae = document.activeElement; if (ae && ae !== cv && /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(ae.tagName)) return;
   if (e.key === 'p' || e.key === 'P') { paused = !paused; return; }
   const k = KEYMAP[e.key]; if (!k) return; e.preventDefault();
   if (k === 'action' && (game.ready || game.over)) return start();
   if (!keys[k] && !paused) game.key(k, true);
-  keys[k] = true;
+  keys[k] = true; keysLit();
 });
-addEventListener('keyup', e => { const k = KEYMAP[e.key]; if (k) keys[k] = false; });
-window.FleetGames = { open, close, watch, state: () => ({ open: !!(ov && !ov.hidden), game: game && game.id, paused, score: game ? game.score : 0, over: !!(game && game.over), ready: !!(game && game.ready) }), _game: () => game };
+addEventListener('keyup', e => { const k = KEYMAP[e.key]; if (k) { keys[k] = false; keysLit(); } });
+addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; keysLit(); if (game && !game.ready && !game.over) paused = true; });
+window.FleetGames = { open, close, watch, _step: dt => game && game.update(dt), _level: makeLevel, state: () => ({ open: !!(ov && !ov.hidden), game: game && game.id, paused, score: game ? game.score : 0, over: !!(game && game.over), ready: !!(game && game.ready) }), _game: () => game };
 })();

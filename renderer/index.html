@@ -447,6 +447,12 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=mission] .gcard b{font-family:inherit}
 :root[data-theme=andon] .gcard b,:root[data-theme=minimal] .gcard b{font-family:system-ui,sans-serif;text-transform:none}
 html.gaming body{overflow:hidden}
+.gplay{flex-direction:column;gap:10px}
+.gkeys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font:500 13px system-ui,'Segoe UI',sans-serif;color:var(--mut);opacity:.85}
+.gk{display:inline-flex;align-items:center;gap:4px}.gk em{font-style:normal;margin-left:4px}
+.gkeys kbd{min-width:22px;padding:1px 6px;border-radius:5px;border:1px solid var(--ln);border-bottom-width:2px;background:var(--pn);color:var(--ink);font:600 12px/1.5 'JetBrains Mono',Consolas,monospace;text-align:center}
+.gkeys kbd.on{background:var(--or);color:var(--on,#05060c);border-color:var(--or)}
+.gplay canvas{max-height:calc(100% - 34px)}
 </style>
 </head>
 <body>
