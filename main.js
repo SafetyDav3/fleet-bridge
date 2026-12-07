@@ -678,7 +678,7 @@ function saveReplyDrive(dir, p, msg) {
 // A check-in is a reply like any other, so a Claude that is still working (it reads its reply file before every
 // post) or listening (its booked check-ins read it) answers with a status post. A session that has stopped cannot
 // hear it: after a few minutes with no answer the console offers its chat instead. It never opens a chat by itself.
-const CHECK_TEXT = 'Fleet check-in: no report from you for a while. Post a fresh status now (step, progress, an honest ETA), then carry on with the work. If you are finished, post done.';
+const CHECK_TEXT = 'Fleet check-in: Dave wants a fresh status. Post a fresh status now (step, progress, an honest ETA), then carry on with the work. If you are finished, post done.';
 const isStale = (p, now = Date.now()) => p.done !== true && !isWaiting(p) && now - (Date.parse(p.updated) || 0) > (Number(settings.staleMinutes) || 45) * 60000;
 const lastCheck = id => { const r = (replies[id] || []).filter(x => x.ping); return r.length ? Date.parse(r[r.length - 1].at) || 0 : 0; };
 async function checkIn(p, auto) {

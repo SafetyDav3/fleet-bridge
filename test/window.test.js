@@ -88,6 +88,17 @@ async function run() {
     await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 1100));
     check(/Warp core/.test(await words()) && /Stardate/.test(await words()), 'the bridge keeps its warp core and stardate');
   }
+  { // Windows' "reduce motion" no longer stops Fleet: its own Motion switch decides (2.9.2)
+    const dbg = w.webContents.debugger; try { dbg.attach('1.3'); } catch {}
+    await dbg.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, motion: true } })})`); await new Promise(r => setTimeout(r, 300));
+    const n = await js(`document.getAnimations().filter(a => a.playState === 'running').length`);
+    check(n > 0, 'with Windows reduce motion on and Motion on, the bridge still animates (' + n + ' running)');
+    await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, motion: false } })})`); await new Promise(r => setTimeout(r, 300));
+    check((await js(`document.getAnimations().filter(a => a.playState === 'running').length`)) === 0, 'Motion off stops every animation');
+    await dbg.sendCommand('Emulation.setEmulatedMedia', { features: [] }); dbg.detach();
+    await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
+  }
   { // the cockpit road slides on the GPU: an animated background repainted the whole road every frame (2.8.1)
     await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'cockpit', motion: true } })})`); await new Promise(r => setTimeout(r, 300));
     const kf = await js(`(()=>{const a=document.getAnimations().find(a=>a.animationName==='road');return a?JSON.stringify(a.effect.getKeyframes().map(k=>Object.keys(k).filter(x=>!['offset','easing','composite','computedOffset'].includes(x)))):'none'})()`);

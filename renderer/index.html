@@ -241,7 +241,8 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 @keyframes pulse{50%{filter:brightness(1.35)}}
 @keyframes glow{50%{box-shadow:0 0 0 3px rgba(255,91,79,.5),0 0 60px rgba(255,91,79,.6)}}
 @media(max-width:600px){.hd{grid-template-columns:40px 1fr}.hd .clk{grid-column:1/-1;border-radius:6px 20px 20px 6px}.con{grid-template-columns:70px minmax(0,1fr)}.crew{grid-template-columns:auto minmax(0,1fr)}.crew svg{width:72px;height:72px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+/* Motion follows Fleet's own Motion switch (Options), not Windows' "reduce motion": with that Windows setting on,
+   every sweep and blink stopped and nothing in Fleet said why. Motion off still stops all of it (data-motion=off). */
 /* Contrast (WCAG 2.2 AA): small words at 4.5:1 or better in every theme, checked with axe. --rd stays the accent;
    --rdf is the deeper red behind white words. Daylight's colours are one step darker so white words read on them. */
 :root{--rdf:#d32f2f}

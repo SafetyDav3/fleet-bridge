@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.9.2**: Animations run again with Windows' "reduce motion" setting on: Fleet's own Motion switch in Options decides now.
 - **2.9.1**: The Check in button is always on the toolbar. With nothing quiet it asks every project still at work.
 - **2.9.0**: Check in: one button asks every quiet project for a fresh status, and Fleet asks by itself when one goes stale. Refresh moved to Options as Check now.
 - **2.8.1**: Faster: the Cockpit theme's moving road was repainting every frame and could use a whole CPU core. It now slides on the graphics card instead.

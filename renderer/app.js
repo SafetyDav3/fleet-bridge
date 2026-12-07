@@ -344,7 +344,7 @@ function render(){
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
     const txt=wd('log')+': '+(p.log||'No entries.');
-    if(typed[p.id]===txt||!motion||matchMedia('(prefers-reduced-motion: reduce)').matches){typed[p.id]=txt;L.textContent=txt}else{typed[p.id]=txt;let i=0;(function ty(){if(!L.isConnected)return;L.textContent=txt.slice(0,i)+(i<txt.length?'▌':'');if(i++<txt.length)setTimeout(ty,22)})()}});
+    if(typed[p.id]===txt||!motion){typed[p.id]=txt;L.textContent=txt}else{typed[p.id]=txt;let i=0;(function ty(){if(!L.isConnected)return;L.textContent=txt.slice(0,i)+(i<txt.length?'▌':'');if(i++<txt.length)setTimeout(ty,22)})()}});
   const w=sorted.filter(p=>p.waiting&&String(p.waiting).trim());
   const al=$('alert');
   const wa=w.filter(p=>!isAcked(p)&&!isSnoozed(p)&&!(p.id===solo&&tab!=='status'));   // the project's own screen already shows its question
