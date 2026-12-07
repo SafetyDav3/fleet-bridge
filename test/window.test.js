@@ -149,6 +149,24 @@ async function run() {
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
   check(/Bridge status/.test(await js(`document.getElementById('decks').textContent`)), 'the bridge keeps its words');
 
+  // decisions: options on the card and in Reply; a tap waits five seconds (Undo works), then sends the choice
+  const D = { id: 'pick', name: 'Pick', step: 'Choose', waiting: 'Which explode style?', updated: new Date().toISOString(), listening: true,
+    decision: { q: 'Which explode style?', options: [{ key: 'A', label: 'Slider', detail: 'Drag to pull apart', recommended: true }, { key: 'B', label: '<b>Button</b>' }] } };
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [D] })})`); await new Promise(r => setTimeout(r, 200));
+  check(await js('!!window.FleetCore'), 'the shared rules load in the window');
+  check((await js(`document.querySelectorAll('.con[data-id="pick"] [data-opt]').length`)) === 2 && (await js(`document.querySelector('.con[data-id="pick"] .opt.rec b').textContent`)) === 'A', 'the card shows both options, A recommended');
+  check(!(await js(`!!document.querySelector('.con[data-id="pick"] .opt b b')`)), 'option words are escaped');
+  await js(`window.__sent = null; document.querySelector('.con[data-id="pick"] [data-opt="B"]').click()`); await new Promise(r => setTimeout(r, 150));
+  check(await js(`!!document.querySelector('.dec.pend [data-undo]') && location.hash === ''`), 'a tap starts the undo countdown and does not open the card');
+  await js(`document.querySelector('.dec.pend [data-undo]').click()`); await new Promise(r => setTimeout(r, 5400));
+  check((await js('window.__sent')) === null && (await js(`document.querySelectorAll('.con[data-id="pick"] [data-opt]').length`)) === 2, 'Undo: nothing is sent and the options are back');
+  await js(`location.hash = 'pick/reply'`); await new Promise(r => setTimeout(r, 200));
+  check((await js(`document.querySelectorAll('#pane .dec.big [data-opt]').length`)) === 2 && /Drag to pull apart/.test(await js(`document.getElementById('pane').textContent`)), 'Reply shows the options large, with their details');
+  await js(`document.querySelector('#pane [data-opt="A"]').click()`); await new Promise(r => setTimeout(r, 5500));
+  const sentChoice = await js('window.__sent');
+  check(sentChoice && sentChoice[0] === 'pick' && sentChoice[3] === 'A', 'after five seconds the choice is sent (' + JSON.stringify(sentChoice) + ')');
+  await js(`location.hash = ''`); await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
+
   check(errors.length === 0, 'no errors in the main window: ' + errors.join(' | '));
 
   const o = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, 'stub-preload.js'), contextIsolation: false, sandbox: false } });

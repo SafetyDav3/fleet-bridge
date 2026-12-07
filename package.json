@@ -23,6 +23,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "docs/fleet-core.js",
       "renderer/**",
       "build/*.png",
       "build/*.ico",

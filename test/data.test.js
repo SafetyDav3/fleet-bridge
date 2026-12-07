@@ -59,12 +59,12 @@ const childProcess = { ...require('child_process'),
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : r === 'child_process' ? childProcess : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') + `
-module.exports = { pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
+module.exports = { core, pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
   acked: () => acked, setAcked: a => { acked = a; }, marked: () => marked, setMarked: m => { marked = m; }, tokenFile, resetToken: () => { token = ''; } };`;
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
 const M = m.exports, S = M.settings();
-S.checkUpdates = false;
+S.checkUpdates = false; S.sound = false; S.notifications = false;   // no window or sound in this test
 
 const fleet = { senderFrame: { url: 'file:///C:/Users/x/AppData/Local/Programs/Fleet%20bridge%20status/resources/app.asar/renderer/index.html#bench/reply' } };
 const stranger = { senderFrame: { url: 'https://example.com/' } };
@@ -112,6 +112,19 @@ const json = o => JSON.stringify(o, null, 2);
   M.setProjects([{ id: 'Bench_2', updated: iso(1) }]);
   r = await handlers['send-reply'](fleet, 'Bench_2', 'hi');
   ok(!r.ok && /a-z, 0-9 and -/.test(r.error), 'a bad id is explained, not "not reporting"');
+
+  // ---- decisions: a tap sends the option's key and words; an option that is no longer offered is refused ----
+  S.repo = 'o/r'; delete repo['replies/pick.json'];
+  const pick = { id: 'pick', updated: iso(1), waiting: 'Which?', listening: true, decision: { q: 'Which?', options: [{ key: 'A', label: 'Slider' }, { key: 'B', label: 'Button' }] } };
+  M.setProjects([pick]);
+  r = await handlers['send-reply'](fleet, 'pick', '', '', 'B');
+  rec = JSON.parse(repo['replies/pick.json'].text);
+  ok(r.ok && rec.text === 'B: Button' && rec.messages[0].choice === 'B', 'a tap on B saves "B: Button" with choice B');
+  await sleep(5); r = await handlers['send-reply'](fleet, 'pick', 'but make it blue', '', 'A');
+  rec = JSON.parse(repo['replies/pick.json'].text);
+  ok(rec.messages[1].text === 'A: Slider. but make it blue' && rec.messages.length === 2, 'a choice can carry a note, and a change of mind is kept in order');
+  r = await handlers['send-reply'](fleet, 'pick', '', '', 'C');
+  ok(!r.ok && /no longer on offer/.test(r.error), 'a choice that is not offered is refused');
 
   // ---- BUG-03: the Drive tidy-up removes only Drive's own duplicate copies ----
   for (const f of fs.readdirSync(autoDrive)) fs.unlinkSync(path.join(autoDrive, f));

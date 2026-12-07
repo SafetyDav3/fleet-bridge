@@ -628,25 +628,18 @@ ipcHandle('refresh', async () => {
 // (it says so with `listening` and `next_check`). For one that cannot (a plain chat), Fleet copies the text and opens
 // the chat so it can be pasted.
 function listening(p, now = Date.now()) { const t = Date.parse(p.next_check); return !!p.listening && !(t && t < now - 10 * 60000); }
-// Every reply Claude has not read yet is kept, oldest first: a second reply sent before the next check-in must not
-// replace the first. `text` holds them all (so a Claude that reads only `text` still gets everything), `at` is the
-// newest, and `messages` lists them one by one. Read ones (at or before the project's `reply_seen`) are dropped.
-function replyRecord(prev, p, msg) {
-  const seen = Date.parse(p && p.reply_seen) || 0;
-  const old = prev && Array.isArray(prev.messages) ? prev.messages : prev && typeof prev.text === 'string' && prev.at ? [{ text: prev.text, at: prev.at }] : [];
-  const messages = [...old.filter(m => m && typeof m.text === 'string' && Date.parse(m.at) > seen && !(m.at === msg.at && m.text === msg.text)), msg].slice(-20);
-  const text = messages.length === 1 ? msg.text : messages.map(m => m.text).join('\n\n');
-  return { id: p.id, text, at: msg.at, from: 'Fleet', messages };
-}
+// The reply and decision rules live in docs/fleet-core.js, shared with the phone app, so the two always agree.
+const core = require('./docs/fleet-core.js');
+const replyRecord = core.replyRecord;
 const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 async function saveReplyGitHub(p, msg) {
   const where = `repos/${settings.repo}/contents/replies/${p.id}.json`;
   for (let attempt = 0; ; attempt++) {
     let cur = null; try { cur = await api(where + '?ref=main'); } catch {}
-    let prev = null; try { prev = cur && cur.content ? JSON.parse(Buffer.from(cur.content, 'base64').toString('utf8')) : null; } catch {}
+    let prev = null; try { prev = cur && cur.content ? JSON.parse(core.fromBase64(cur.content)) : null; } catch {}
     const rec = replyRecord(prev, p, msg);
     try {
-      await api(where, { method: 'PUT', body: { message: `reply: ${p.id} (from Fleet)`, content: Buffer.from(JSON.stringify(rec, null, 2) + '\n').toString('base64'), branch: 'main', ...(cur && cur.sha ? { sha: cur.sha } : {}) } });
+      await api(where, { method: 'PUT', body: { message: `reply: ${p.id} (from Fleet)`, content: core.toBase64(JSON.stringify(rec, null, 2) + '\n'), branch: 'main', ...(cur && cur.sha ? { sha: cur.sha } : {}) } });
       return rec;
     } catch (e) { if (attempt || !/ 409 | 422 /.test(String(e.message) + ' ')) throw e; }   // the file changed under us: read it again once
   }
@@ -657,13 +650,20 @@ function saveReplyDrive(dir, p, msg) {
   writeSafe(file, JSON.stringify(rec, null, 2));
   return rec;
 }
-ipcHandle('send-reply', async (_e, id, text, how) => {
+// A reply is typed words, or a tap on one of a decision's options (`choice` = its key), with optional words after it.
+ipcHandle('send-reply', async (_e, id, text, how, choice) => {
   id = String(id || ''); text = String(text || '').trim().slice(0, 4000);
   const p = projects.find(x => x.id === id);
   if (!p) return { ok: false, error: 'That project is not reporting.' };
   if (!/^[a-z0-9-]{1,60}$/.test(id)) return { ok: false, error: `This project's id ("${id.slice(0, 60)}") has characters Fleet cannot reply to. Ask its Claude to use only a-z, 0-9 and - in its id. Copy and open chat still works.` };
-  if (!text) return { ok: false, error: 'Type a message first.' };
-  const msg = { text, at: new Date().toISOString() };
+  let opt = null;
+  if (choice != null && choice !== '') {
+    const d = core.cleanDecision(p.decision);
+    opt = d && d.options.find(o => o.key === String(choice));
+    if (!opt) return { ok: false, error: 'That choice is no longer on offer: the question has changed.' };
+  }
+  if (!text && !opt) return { ok: false, error: 'Type a message first.' };
+  const msg = { text: opt ? core.choiceText(opt) + (text ? '. ' + text : '') : text, at: new Date().toISOString(), ...(opt ? { choice: opt.key } : {}) };
   const out = { ok: true, saved: '', handed: '', at: msg.at };
   if (how !== 'paste') {
     try {
@@ -679,10 +679,10 @@ ipcHandle('send-reply', async (_e, id, text, how) => {
   const active = !isWaiting(p) && p.done !== true && Date.now() - (Date.parse(p.updated) || 0) < (Number(settings.staleMinutes) || 45) * 60000;
   if (how === 'paste' || !out.saved || (!active && !listening(p))) {
     const url = chatOf(p);
-    if (url) { clipboard.writeText(text); openChat(url); out.handed = 'chat'; }
+    if (url) { clipboard.writeText(msg.text); openChat(url); out.handed = 'chat'; }
     else if (!out.saved) return { ok: false, error: 'Could not save it (' + (out.error || 'no GitHub or Drive') + ') and this project has no chat link.' };
   }
-  (replies[id] = replies[id] || []).push({ text, at: msg.at, via: out.handed || out.saved });
+  (replies[id] = replies[id] || []).push({ text: msg.text, at: msg.at, via: out.handed || out.saved, ...(opt ? { choice: opt.key } : {}) });
   replies[id] = replies[id].slice(-10);
   saveSettings(); sendStatus();
   return out;

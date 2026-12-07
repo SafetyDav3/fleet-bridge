@@ -263,6 +263,18 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=daylight] #note.down{border-color:#9a6100}
 :root[data-theme=daylight] .con.fin,:root[data-theme=daylight] .tile.fin,:root[data-theme=daylight] .row.fin{opacity:1}
 :root[data-theme=supercar] #deck1 b{background:var(--rdf)}
+/* decisions: big, plain, one tap each */
+.dec{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;text-transform:none;letter-spacing:0}
+.opt{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:10px 14px;border-radius:12px;border:2px solid var(--ln);background:var(--pn);color:var(--ink);cursor:pointer;text-align:left;font:600 15px/1.3 system-ui,'Segoe UI',sans-serif}
+.opt:hover,.opt:focus-visible{border-color:var(--sk);outline:none}
+.opt b{font:700 17px/1.2 Antonio,'Arial Narrow',sans-serif;color:var(--or);min-width:16px}
+.opt em{display:inline-block;margin-left:8px;font:700 12px Antonio,sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--gn);font-style:normal}
+.opt small{display:block;margin-top:3px;font-weight:400;font-size:13px;color:var(--mut)}
+.opt.rec{border-color:var(--gn)}.opt.picked{border-color:var(--sk);box-shadow:0 0 0 2px var(--sk) inset}
+.dec.big .opt{flex:1 1 240px;min-height:56px}.dq{flex-basis:100%;font-weight:700;font-size:16px}
+.dec.pend{align-items:center;gap:12px;padding:10px 14px;border:2px dashed var(--or);border-radius:12px;font-size:15px}.dec.pend span{flex:1}.dec.pend i{font-style:normal;font-variant-numeric:tabular-nums}
+.dsent{flex-basis:100%;font-size:13px;color:var(--mut)}
+:root[data-theme=minimal] .opt b,:root[data-theme=minimal] .opt em{font-family:system-ui,sans-serif}
 </style>
 </head>
 <body>
@@ -294,6 +306,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
   <div id="hidBar"></div>
   </main>
 </div>
+<script src="../docs/fleet-core.js"></script>
 <script src="sound.js"></script>
 <script src="app.js"></script>
 </body>

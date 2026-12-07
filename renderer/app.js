@@ -60,6 +60,26 @@ function linkState(p){
   const t=Date.parse(p.updated);if(!t)return'down';
   const m=(Date.now()-t)/60000;return m>DOWN_MIN?'down':m>STALE_MIN?'stale':'ok'}
 
+/* decisions: a project's Claude can offer choices; a tap answers, with five seconds to undo before it goes */
+const dec=p=>window.FleetCore?FleetCore.cleanDecision(p.decision):null;
+let pend={};   // id -> { key, label, until, timer }: a tapped choice waiting out its undo time
+function lastChoice(p){const seen=Date.parse(p.reply_seen)||0,r=(replies[p.id]||[]).filter(x=>x.choice),l=r[r.length-1];return l?{key:l.choice,read:seen>=Date.parse(l.at)}:null}
+function decHTML(p,big){const d=dec(p);if(!d)return '';const pd=pend[p.id],lc=lastChoice(p);
+  if(pd)return '<div class="dec pend" data-dec="'+esc(p.id)+'" role="status"><span>Sending <b>'+esc(pd.key+': '+pd.label)+'</b> in <i data-cd="'+pd.until+'">5</i> s</span><button class="ob" data-undo>Undo</button></div>';
+  return '<div class="dec'+(big?' big':'')+'" data-dec="'+esc(p.id)+'" role="group" aria-label="'+esc(d.q||'Choose one')+'">'+(big&&d.q?'<div class="dq">'+esc(d.q)+'</div>':'')+
+   d.options.map(o=>'<button class="opt'+(o.recommended?' rec':'')+(lc&&lc.key===o.key?' picked':'')+'" data-opt="'+esc(o.key)+'"'+(lc&&lc.key===o.key?' aria-pressed="true"':'')+'><b>'+esc(o.key)+'</b><span>'+esc(o.label)+(o.recommended?'<em>Recommended</em>':'')+(big&&o.detail?'<small>'+esc(o.detail)+'</small>':'')+'</span></button>').join('')+
+   (lc?'<div class="dsent">'+(lc.read?'✓ Claude has your choice: '+esc(lc.key)+'.':'Sent: '+esc(lc.key)+'. Tap another to change it.')+'</div>':'')+'</div>'}
+function choose(id,key){const p=projects.find(x=>x.id===id),d=p&&dec(p),o=d&&d.options.find(x=>x.key===key);if(!o)return;
+  if(pend[id])clearTimeout(pend[id].timer);
+  pend[id]={key:o.key,label:o.label,until:Date.now()+5000,timer:setTimeout(()=>commit(id),5000)};render()}
+async function commit(id){const pd=pend[id];if(!pd)return;delete pend[id];let r;try{r=await window.fleet.sendReply(id,'','',pd.key)}catch(e){r={ok:false,error:String(e)}}
+  rmsg[id]=r.ok?(r.handed==='chat'?'Your choice is copied and the chat is opening in Claude: paste it with Ctrl+V.':'Sent '+pd.key+': '+pd.label+'. Claude picks it up at its next check.'):'Not sent: '+(r.error||'unknown error');
+  $('pane').__h='';render()}
+function undo(id){const pd=pend[id];if(pd){clearTimeout(pd.timer);delete pend[id];render()}}
+// one listener for every decision on the page; it runs first, so a tap on an option never also opens or focuses the card
+document.addEventListener('click',e=>{const b=e.target.closest('[data-opt],[data-undo]'),box=b&&b.closest('[data-dec]');if(!box)return;e.stopPropagation();e.preventDefault();
+  if(b.hasAttribute('data-undo'))undo(box.dataset.dec);else choose(box.dataset.dec,b.dataset.opt)},true);
+
 function card(p){
   const solo=route().id;
   const id=esc(p.id), ls=linkState(p), wait=!!(p.waiting&&String(p.waiting).trim());
@@ -73,7 +93,7 @@ function card(p){
   const linkLbl=ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
   const upd=Date.parse(p.updated);
   let ft;
-  if(wait)ft='<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span>'+'<button class="ob" data-reply>Reply</button></div>';
+  if(wait)ft='<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span>'+'<button class="ob" data-reply>Reply</button></div>'+decHTML(p,false);
   else if(ls==='power')ft='<div class="ft s">Holding position on reserve power. Warp returns at '+esc(hm(new Date(power.until)))+'.</div>';
   else if(ls!=='ok')ft='<div class="ft s">'+(ls==='stale'?'No report for a while. Hailing the crew…':'Link down. Last report '+esc(upd?ago(Date.now()-upd):'unknown')+'.')+'</div>';
   else if(pct>=100&&!p.building)ft='<div class="ft">Mission complete. Standing by, Captain.</div>';
@@ -281,7 +301,9 @@ function pane(p,tab){
     const how=wait?(listen?'Claude is waiting for you and checks for your answer'+(nc?' next at '+esc(when(nc)):' every few minutes')+'.':hasChat?'Claude has stopped to wait. Send copies your answer and opens the chat in Claude: paste it there with Ctrl+V.':'Claude has stopped to wait and is not checking for replies.')
       :isDone(p)?(hasChat?'This work is finished. Send copies your message and opens the chat so you can start the next round.':'This work is finished.')
       :'Claude is working. Your message reaches it at its next step.';
+    const dd=wait&&dec(p);
     h+=(wait?'<div class="pq w">⏸ Claude asks: '+esc(p.waiting)+'</div>':'')+'<p class="phow">'+how+'</p>'+
+     (dd?decHTML(p,true)+'<p class="phow">'+(dd.other?'Or answer in your own words:':'Or send a note with your choice:')+'</p>':'')+
      '<textarea id="rtxt" rows="5" placeholder="Type your answer or new instructions for Claude" aria-label="Message to Claude"></textarea>'+
      '<div class="wb"><button class="btn or" data-send>Send to Claude</button>'+(hasChat?'<button class="btn gh" data-paste title="Copy the message and open this chat in Claude">Copy and open chat</button>':'')+'<span class="rmsg" role="status">'+esc(rmsg[p.id]||'')+'</span></div>'+
      (sent.length?'<h2 class="ph2">Sent</h2><ul class="sent">'+sent.map(r=>{const t=Date.parse(r.at);return '<li><span>'+esc(when(t))+'</span><span class="tx">'+esc(r.text)+'</span><b class="'+(seen>=t?'ok':'')+'">'+(seen>=t?'✓ Claude has it':r.via==='chat'?'Copied to the chat':'Waiting for Claude to pick it up')+'</b></li>'}).join('')+'</ul>':'');
@@ -326,6 +348,7 @@ $('pane').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 function crewFade(cl){cl.classList.toggle('fd',cl.scrollTop>2)}
 $('decks').addEventListener('scroll',e=>{if(e.target.matches&&e.target.matches('[data-crewl]'))crewFade(e.target)},true);
 function tick(){
+  document.querySelectorAll('[data-cd]').forEach(e=>{e.textContent=String(Math.max(0,Math.ceil((Number(e.dataset.cd)-Date.now())/1000)))});
   const n=new Date();$('clk').textContent=hm(n);$('sdt').textContent='Stardate '+stardate();
   // Ahead of the ETA: a countdown. Past it: LATE and by how much, and the line under it says why, so a stale
   // estimate reads as stale instead of a timer counting up for hours.

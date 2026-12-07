@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('fleet', {
   setToken: t => ipcRenderer.invoke('set-token', t),
   signInState: () => ipcRenderer.invoke('sign-in-state'),
   chatTarget: () => ipcRenderer.invoke('chat-target'),
-  sendReply: (id, text, how) => ipcRenderer.invoke('send-reply', id, text, how),
+  sendReply: (id, text, how, choice) => ipcRenderer.invoke('send-reply', id, text, how, choice),
   setPower: until => ipcRenderer.send('set-power', until),
   powerHintNo: since => ipcRenderer.send('power-hint-no', since),
   testPush: () => ipcRenderer.invoke('test-push'),
