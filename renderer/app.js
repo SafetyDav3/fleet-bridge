@@ -13,15 +13,15 @@ let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, p
 const powerOut=()=>!!(power&&power.until>Date.now());
 // The words follow the theme: a starship bridge, a supercar's pit wall, a flight-control room, the shop floor, or plain.
 const WORDS={bridge:{status:'Bridge status',eta:'Warp to live',log:"Captain's log",crew:'Away team',none:'No away team deployed',deck1:'Engineering decks',deck2:'Science and operations',title:'Fleet // Bridge status',
-   power:'Warp core',tag:'Yellow alert',off:'Warp core offline',head:'Dilithium depleted',back:'Warp power in',body:'Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.',hold:'Fleet holds the fleet on reserve power and tells you when it is back.',quiet:'All consoles went quiet at',all:'All consoles',cards:'Consoles'},
+   ping:'Hail the fleet',power:'Warp core',tag:'Yellow alert',off:'Warp core offline',head:'Dilithium depleted',back:'Warp power in',body:'Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.',hold:'Fleet holds the fleet on reserve power and tells you when it is back.',quiet:'All consoles went quiet at',all:'All consoles',cards:'Consoles'},
  cockpit:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit',
-   power:'Fuel',tag:'Box box',off:'Out of fuel',head:'Running on fumes',back:'Refuelled in',body:'Claude usage is used up. Every car is parked in the pits; nothing is lost, and each one rolls back out when the tank fills.',hold:'Fleet parks every car and tells you when the tank is full again.',quiet:'Every car went quiet at',all:'All cars',cards:'Gauges'},
+   ping:'Radio the pits',power:'Fuel',tag:'Box box',off:'Out of fuel',head:'Running on fumes',back:'Refuelled in',body:'Claude usage is used up. Every car is parked in the pits; nothing is lost, and each one rolls back out when the tank fills.',hold:'Fleet parks every car and tells you when the tank is full again.',quiet:'Every car went quiet at',all:'All cars',cards:'Gauges'},
  mission:{status:'Mission status',eta:'T-minus',log:'Flight log',crew:'Flight crew',none:'No crew on console',deck1:'Flight',deck2:'Ground',title:'Fleet // Mission Control',
-   power:'Power',tag:'Hold',off:'Count on hold',head:'Power budget spent',back:'Count resumes in',body:'Claude usage is used up. Every flight is holding; nothing is lost, and the count picks up when power is back.',hold:'Fleet holds the count and calls it when power is back.',quiet:'Every console went quiet at',all:'All consoles',cards:'Consoles'},
+   ping:'Poll consoles',power:'Power',tag:'Hold',off:'Count on hold',head:'Power budget spent',back:'Count resumes in',body:'Claude usage is used up. Every flight is holding; nothing is lost, and the count picks up when power is back.',hold:'Fleet holds the count and calls it when power is back.',quiet:'Every console went quiet at',all:'All consoles',cards:'Consoles'},
  andon:{status:'Status',eta:'Done by',log:'Notes',crew:'Crew',none:'Nobody on it',deck1:'Shop floor',deck2:'Office',title:'Fleet // Shop Floor',
-   power:'Usage',tag:'Line down',off:'Out of Claude usage',head:'Waiting on usage',back:'Back up in',body:'Claude usage is used up. Every job is parked where it stopped; nothing is lost, and work picks up when usage comes back.',hold:'Fleet parks the jobs and tells you when usage is back.',quiet:'Everything went quiet at',all:'All jobs',cards:'Board'},
+   ping:'Check in',power:'Usage',tag:'Line down',off:'Out of Claude usage',head:'Waiting on usage',back:'Back up in',body:'Claude usage is used up. Every job is parked where it stopped; nothing is lost, and work picks up when usage comes back.',hold:'Fleet parks the jobs and tells you when usage is back.',quiet:'Everything went quiet at',all:'All jobs',cards:'Board'},
  minimal:{status:'Status',eta:'Due',log:'Log',crew:'Helpers',none:'No helpers',deck1:'Claude Code',deck2:'Chats and projects',title:'Fleet',
-   power:'Usage',tag:'Paused',off:'Out of Claude usage',head:'Out of usage',back:'Back in',body:'Claude usage is used up. Nothing is lost; every project picks up where it stopped when usage comes back.',hold:'Fleet waits and tells you when usage is back.',quiet:'Everything went quiet at',all:'All projects',cards:'Cards'}};
+   ping:'Check in',power:'Usage',tag:'Paused',off:'Out of Claude usage',head:'Out of usage',back:'Back in',body:'Claude usage is used up. Nothing is lost; every project picks up where it stopped when usage comes back.',hold:'Fleet waits and tells you when usage is back.',quiet:'Everything went quiet at',all:'All projects',cards:'Cards'}};
 // The second line of the clock: a stardate on the bridge, plain words elsewhere.
 function clockLine(n){const d=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
   return theme==='bridge'?'Stardate '+stardate():theme==='cockpit'?d.toUpperCase():theme==='mission'?'Day '+String(Math.floor((n-new Date(n.getFullYear(),0,1))/864e5)+1).padStart(3,'0')+' · UTC '+String(n.getUTCHours()).padStart(2,'0')+':'+String(n.getUTCMinutes()).padStart(2,'0'):d}
@@ -103,7 +103,14 @@ function etaHTML(p){const upd=Date.parse(p.updated),eta=Date.parse(p.eta);
    :'<div class="eta" data-eta="'+(eta||'')+'" data-upd="'+(upd||'')+'">--:--:--</div><div class="sub etasub">'+(eta?'ETA '+esc(hm(new Date(eta))):'No ETA')+'</div>'}
 function waitHTML(p){return isWait(p)?'<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span><button class="ob" data-reply>Reply</button></div>'+decHTML(p,false):''}
 // "Last report 10:05 (6 min ago)": the minutes are filled in by the clock, so the console is not rebuilt every minute
-function updHTML(p){const upd=Date.parse(p.updated);return '<div class="upd">Last report '+(upd?esc(hm(new Date(upd)))+' (<span data-ago="'+upd+'"></span>)':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'}
+// A quiet console says whether Fleet has asked for news, and when nobody answers, offers the chat (a stopped session hears nothing else).
+function checkHTML(p){if(isDone(p)||isWait(p)||!['stale','down'].includes(linkState(p)))return '';
+  const r=(replies[p.id]||[]).filter(x=>x.ping),c=r[r.length-1],at=c?Date.parse(c.at):0,upd=Date.parse(p.updated)||0;
+  if(!at||at<upd)return '<div class="chk"><span>No report for a while.</span><button class="chip" data-check>Ask for an update</button></div>';
+  const late=Date.now()-at>6*60000,chat=chatOf(p);
+  return '<div class="chk'+(late?' late':'')+'"><span>'+(c.auto?'Fleet asked':'Asked')+' for an update at '+esc(hm(new Date(at)))+'. '+(late?'No answer: its session may have stopped.':'Waiting for its answer.')+'</span>'+
+   (late&&chat?'<button class="chip go" data-wake title="Copies p and opens the chat: paste it and press Enter">Open chat</button>':'')+(late?'<button class="chip" data-check>Ask again</button>':'')+'</div>'}
+function updHTML(p){const upd=Date.parse(p.updated);return checkHTML(p)+'<div class="upd">Last report '+(upd?esc(hm(new Date(upd)))+' (<span data-ago="'+upd+'"></span>)':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'}
 const cbtns=p=>'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(route().id?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p);
 const sizeBtn=p=>route().id?'':'<button class="more" data-more aria-expanded="'+!isMini(p)+'" title="'+(isMini(p)?'Show the whole console':'Shrink to one line')+'">'+(isMini(p)?'More':'Less')+'</button>';
 const conCls=p=>{const ls=linkState(p);return (isDone(p)?' fin':'')+(isWait(p)?' wait':'')+(ls!=='ok'&&!isWait(p)?' stale':'')};
@@ -193,7 +200,7 @@ function card(p){
   let ft;
   if(wait)ft='<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span>'+'<button class="ob" data-reply>Reply</button></div>'+decHTML(p,false);
   else if(ls==='power')ft='<div class="ft s">Holding position on reserve power. Warp returns at '+esc(hm(new Date(power.until)))+'.</div>';
-  else if(ls!=='ok')ft='<div class="ft s">'+(ls==='stale'?'No report for a while. Hailing the crew…':'Link down. Last report '+(upd?'<span data-ago="'+upd+'"></span>':'unknown')+'.')+'</div>';
+  else if(ls!=='ok')ft='<div class="ft s">'+(ls==='stale'?'Comms quiet on this console.':'Link down. Last report '+(upd?'<span data-ago="'+upd+'"></span>':'unknown')+'.')+'</div>';
   else if(pct>=100&&!p.building)ft='<div class="ft">Mission complete. Standing by, Captain.</div>';
   else ft='<div class="ft">All systems nominal. No input required, Captain.</div>';
   const eta=Date.parse(p.eta);
@@ -333,7 +340,7 @@ function render(){
   hiddenBar();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
   const db=$('denseBtn');if(db){db.setAttribute('aria-pressed',String(dense));db.hidden=view!=='consoles'}
-  $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
+  $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');labelCheck();$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
     const txt=wd('log')+': '+(p.log||'No entries.');
@@ -382,6 +389,8 @@ $('backBtn').addEventListener('click',()=>{window.history.replaceState(null,'',l
 $('decks').addEventListener('click',e=>{
   const card=e.target.closest('[data-id]');if(!card)return;const id=card.dataset.id,p=projects.find(q=>q.id===id);if(!p)return;const solo=route().id===id;
   if(e.target.closest('[data-reply]')){go(id,'reply');return}
+  if(e.target.closest('[data-check]')){const b=e.target.closest('[data-check]');b.disabled=true;b.textContent='Asking…';window.fleet.checkIn([id]).then(r=>{if(!r.ok){b.disabled=false;b.textContent='Not sent: try again';b.title=r.error||''}}).catch(()=>{b.disabled=false;b.textContent='Not sent: try again'});return}
+  if(e.target.closest('[data-wake]')){try{navigator.clipboard.writeText('p')}catch{}window.fleet.openChat(id);return}
   if(e.target.closest('[data-x]')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');if(solo)window.history.replaceState(null,'',location.pathname);render();return}
   if(e.target.closest('[data-solo]')){go(id);return}
   if(e.target.closest('[data-more]')){sized[id]=isMini(p)?'full':'mini';render();return}
@@ -473,12 +482,16 @@ new MutationObserver(ms=>{const t=performance.now();for(const m of ms)for(const 
 /* live feed from the app */
 let feed={ok:false,error:'Connecting…'};
 function tool(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;$('tools').appendChild(b);return b}
-// Refresh says what it did: most checks find nothing new, and a button that changes nothing feels broken.
-const refreshBtn=tool('Refresh','gh',async()=>{if(refreshBtn.disabled)return;refreshBtn.disabled=true;refreshBtn.textContent='Checking…';
-  let r;try{r=await window.fleet.refresh()}catch(e){r={ok:false,error:String(e)}}
-  refreshBtn.textContent=!r.ok?'Link down':r.update?'Update ready':r.changed?r.changed+' new report'+(r.changed>1?'s':''):'Up to date';
-  refreshBtn.title=r.ok?'Checked at '+hm(new Date(r.at||Date.now())):(r.error||'');
-  setTimeout(()=>{refreshBtn.textContent='Refresh';refreshBtn.disabled=false},2500)});
+// Check in: ask every quiet project's Claude for a fresh status. Only there when something has gone quiet.
+// (Refresh moved to Options as "Check now": Fleet already looks every few seconds by itself.)
+const quietOnes=()=>projects.filter(p=>!isDone(p)&&!isWait(p)&&!gone(p)&&['stale','down'].includes(linkState(p)));
+const checkBtn=tool('Check in','gh',async()=>{if(checkBtn.disabled)return;const ids=quietOnes().map(p=>p.id);if(!ids.length)return;
+  checkBtn.disabled=true;checkBtn.textContent='Asking…';
+  let r;try{r=await window.fleet.checkIn(ids)}catch(e){r={ok:false,error:String(e)}}
+  checkBtn.textContent=r.ok?'Asked '+r.sent:'Not sent';checkBtn.title=r.ok?'Each one answers at its next check; a stopped session cannot, and its console offers the chat':(r.error||'');
+  setTimeout(()=>{checkBtn.disabled=false;labelCheck()},2500)});
+checkBtn.id='checkBtn';checkBtn.title='Ask every quiet project for a fresh status';
+function labelCheck(){const n=quietOnes().length;checkBtn.hidden=!n;if(!checkBtn.disabled)checkBtn.textContent=wd('ping')+(n>1?' ('+n+')':'')}
 const warpBtn=tool('Warp core','gh',()=>{if(powerOut()){powerHidden=false;showPower()}else{powerSet=!powerSet;el_reset();showPower()}$('power').scrollIntoView({block:'nearest'})});
 warpBtn.title='Claude usage ran out? Set when it comes back, and Fleet counts down to it';
 const muteBtn=tool('Sound on','gh',()=>{sound=!sound;muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});
@@ -493,7 +506,7 @@ tool('Options','or',()=>window.fleet.openOptions());
 // When Fleet cannot reach the status feed, say so plainly, with the two ways out, instead of an empty bridge.
 function showNote(){const n=$('note');
   if(!feed.ok){const h='<b>Fleet cannot see your projects right now.</b> <span>'+esc(feed.error||'Link down.')+(feed.at?' Showing the last reports, from '+esc(hm(new Date(feed.at)))+'.':'')+'</span><span class="nb"><button class="chip go" data-opts>Open Options</button><button class="chip" data-retry>Try again</button></span>';
-    if(n.__h!==h){n.__h=h;n.className='down';n.innerHTML=h;n.querySelector('[data-opts]').onclick=()=>window.fleet.openOptions();n.querySelector('[data-retry]').onclick=()=>refreshBtn.click()}return}
+    if(n.__h!==h){n.__h=h;n.className='down';n.innerHTML=h;n.querySelector('[data-opts]').onclick=()=>window.fleet.openOptions();n.querySelector('[data-retry]').onclick=()=>window.fleet.refresh()}return}
   n.__h='';n.className=feed.warn?'warn':'';n.textContent=feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''}
 window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
   if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));

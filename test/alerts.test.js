@@ -25,7 +25,7 @@ const electron = {
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') +
-  '\nmodule.exports = { sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
+  '\nmodule.exports = { autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
 const M = m.exports;
@@ -102,7 +102,7 @@ assert.ok(M.power() && M.power().source === 'report', 'the report sets the power
 const U2 = [{ ...U[0], usage: '' }];
 step('two hours later, power is back', U2, 2 * 36e5, { sound: 1, notify: 1 });
 assert.ok(!M.power(), 'power state clears when the reset time passes');
-assert.ok(/restored/i.test(notes[notes.length - 1].title), 'the notification says warp power is restored');
+assert.ok(/usage is back/i.test(notes[notes.length - 1].title), 'the notification says Claude usage is back');
 // every running project went quiet within 20 minutes of each other: Fleet asks
 const q = new Date(t).toISOString(), q2 = new Date(t - 10 * 60000).toISOString();
 M.set([{ id: 'a', updated: q }, { id: 'b', updated: q2 }], { ok: true, at: t });
@@ -122,6 +122,23 @@ passed++;
 // a click on a "waiting" alert opens that chat: in the Claude app when Windows says it answers claude:// links,
 // in the browser when it does not; a click on any other alert just shows Fleet
 (async () => {
+  { // a project that goes quiet is asked once for a fresh status (in the Drive folder here), never one waiting on you
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-drive-')), S = M.settings(), keep = { repo: S.repo, driveFolder: S.driveFolder };
+    S.repo = ''; S.driveFolder = dir; S.autoCheck = true;
+    const now = Date.now(), ago = m => new Date(now - m * 60000).toISOString();
+    M.set([{ id: 'quiet', name: 'Q', updated: ago(60) }, { id: 'busy', name: 'B', updated: ago(2) }, { id: 'asks', name: 'A', updated: ago(60), waiting: 'Pick one' }, { id: 'fin', name: 'F', updated: ago(60), done: true }], { ok: true, at: now });
+    await M.autoCheckIn();
+    const f = path.join(dir, 'quiet.reply.json');
+    assert.ok(fs.existsSync(f) && /Fleet check-in/.test(JSON.parse(fs.readFileSync(f, 'utf8')).text), 'a quiet project gets a check-in in its reply file');
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['quiet.reply.json'], 'only the quiet one: not the busy, the waiting or the finished');
+    await M.autoCheckIn();
+    assert.strictEqual(JSON.parse(fs.readFileSync(f, 'utf8')).messages.length, 1, 'asked once per quiet spell, not on every poll');
+    assert.ok(M.replies().quiet.some(r => r.ping && r.auto), 'the bridge is told Fleet asked');
+    S.autoCheck = false; M.set([{ id: 'quiet2', name: 'Q2', updated: ago(60) }], { ok: true, at: now }); await M.autoCheckIn();
+    assert.ok(!fs.existsSync(path.join(dir, 'quiet2.reply.json')), 'with the option off, Fleet asks nobody by itself');
+    S.repo = keep.repo; S.driveFolder = keep.driveFolder; S.autoCheck = true; fs.rmSync(dir, { recursive: true, force: true });
+    passed++;
+  }
   const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'win32' });
   const chat = 'https://claude.ai/code/session_abc';
   protoApp = 'Claude'; t += 11 * 60000;

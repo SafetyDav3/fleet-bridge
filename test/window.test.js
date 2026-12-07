@@ -111,9 +111,21 @@ async function run() {
   const sounds = await js(`Promise.all(window.fleetSound.names.map(async n => { const d = await window.fleetSound.render(n, 50); let pk = 0; for (const x of d) pk = Math.max(pk, Math.abs(x)); return [n, pk]; }))`);
   for (const [n, pk] of sounds) check(pk > 0.02 && pk < 0.6, `sound ${n} is audible and not harsh (peak ${pk.toFixed(3)})`);
 
-  // Refresh says what it did
-  const said = await js(`(async () => { const b = [...document.querySelectorAll('#tools button')].find(x => x.textContent === 'Refresh'); b.click(); const during = b.textContent; await new Promise(r => setTimeout(r, 600)); return [during, b.textContent]; })()`);
-  check(said[0] === 'Checking…' && said[1] === '2 new reports', 'Refresh shows Checking… then what it found (' + said.join(' → ') + ')');
+  // Refresh lives in Options now; the toolbar's Check in asks every quiet project for news, and is only there when one is quiet
+  check(!(await js(`[...document.querySelectorAll('#tools button')].some(x => x.textContent === 'Refresh')`)), 'no Refresh button on the bridge');
+  const ck = await js(`(async () => { const b = [...document.querySelectorAll('#tools button')].find(x => /^Hail the fleet/.test(x.textContent)); if (!b || b.hidden) return ['missing']; const before = b.textContent; b.click(); await new Promise(r => setTimeout(r, 100)); return [before, b.textContent, (window.__checked || []).join()]; })()`);
+  check(ck[0] === 'Hail the fleet (2)' && ck[1] === 'Asked 2' && ck[2] === 'stale,weird', 'Check in asks the two quiet projects (' + ck.join(' → ') + ')');
+  check(await js(`!!document.querySelector('[data-id="stale"] [data-check]') && !document.querySelector('[data-id="long"] [data-check]')`), 'a quiet console offers Ask for an update; a busy one does not');
+  await js(`document.querySelector('[data-id="stale"] [data-check]').click()`); await new Promise(r => setTimeout(r, 100));
+  check((await js('(window.__checked || []).join()')) === 'stale', 'Ask for an update asks just that project');
+  const withPing = (m, chat) => ({ ...payload, projects: projects.map(p => p.id === 'stale' ? { ...p, ...(chat ? { chat } : {}) } : p), replies: { stale: [{ text: 'Fleet check-in', at: iso(m), ping: true, auto: true }] } });
+  await js(`window.__push(${JSON.stringify(withPing(1))})`); await new Promise(r => setTimeout(r, 200));
+  check(/Fleet asked for an update at .*Waiting for its answer/.test(await js(`document.querySelector('[data-id="stale"] .chk').textContent`)), 'after asking, the console says it is waiting for the answer');
+  await js(`window.__push(${JSON.stringify(withPing(10, 'https://claude.ai/code/session_q'))})`); await new Promise(r => setTimeout(r, 200));
+  check(/No answer/.test(await js(`document.querySelector('[data-id="stale"] .chk').textContent`)) && await js(`!!document.querySelector('[data-id="stale"] [data-wake]')`), 'no answer in a few minutes: the console offers its chat');
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: projects.filter(p => p.id === 'long') })})`); await new Promise(r => setTimeout(r, 200));
+  check(await js(`document.getElementById("checkBtn").hidden`), 'nothing quiet: no Check in button');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
 
   // out of usage: the yellow-alert panel with its countdown, and the quick "In 2 h" setter
   const pw = { ...payload, power: { until: Date.now() + 2 * 36e5, since: Date.now() - 36e5, source: 'manual' } };

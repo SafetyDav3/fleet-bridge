@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('fleet', {
   setSettings: s => ipcRenderer.invoke('set-settings', s),
   openOptions: () => ipcRenderer.send('open-options'),
   refresh: () => ipcRenderer.invoke('refresh'),
+  checkIn: (ids) => ipcRenderer.invoke('check-in', ids),
   hide: () => ipcRenderer.send('hide'),
   quit: () => ipcRenderer.send('quit'),
   dismiss: (id, updated) => ipcRenderer.send('dismiss', id, updated),

@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.9.0**: Check in: one button asks every quiet project for a fresh status, and Fleet asks by itself when one goes stale. Refresh moved to Options as Check now.
 - **2.8.1**: Faster: the Cockpit theme's moving road was repainting every frame and could use a whole CPU core. It now slides on the graphics card instead.
 - **2.8.0**: Every theme sharpened and speaking its own words: Fuel in the cockpit, Power at mission control, Usage on the shop floor. LCARS codes, a chequered flag, a CRT with MASTER ALARM, hazard tape and beacons.
 - **2.7.0**: New game: GFD, an open-world top-down game around the shop and into the city. Drive anything, seven missions from the crew, the sheriff, nobody dies.

@@ -5,7 +5,7 @@ const settings = { quietOn: false, quietFrom: '21:00', quietTo: '06:00', sound: 
   closeToTray: true, startWithWindows: true, startHidden: false, alwaysOnTop: false, pollSeconds: 20, staleMinutes: 45, downMinutes: 120, fadeMinutes: 20, repo: 'x/y', driveFolder: '' };
 window.fleet = {
   onStatus: f => { cb = f; }, onChime() {}, getSettings: async () => ({ settings, version: 'test', build: { build: '0' } }), setSettings: async s => s,
-  openOptions() {}, refresh: async () => (await new Promise(r => setTimeout(r, 300)), { ok: true, changed: 2, update: '', at: Date.now() }), hide() {}, quit() {}, dismiss() {}, ack() {}, restore() {}, setView() {}, removeProject: async () => ({ ok: true }),
+  openOptions() {}, refresh: async () => (await new Promise(r => setTimeout(r, 300)), { ok: true, changed: 2, update: '', at: Date.now() }), checkIn: async ids => (window.__checked = ids, { ok: true, sent: ids.length, failed: 0 }), hide() {}, quit() {}, dismiss() {}, ack() {}, restore() {}, setView() {}, removeProject: async () => ({ ok: true }),
   openChat() {}, snooze() {}, setPower(t) { window.__power = t; }, powerHintNo() {}, seenUpdated() {}, setMute() {}, setToken: async () => ({ ok: true }), signInState: async () => ({ ok: true, how: 'GitHub CLI' }), chatTarget: async () => ({ app: true, how: 'Claude' }), markDone(id, u) { window.__marked = [id, u]; }, sendReply: async (id, text, how, choice) => { window.__sent = [id, text, how, choice]; return { ok: true, saved: 'github', at: new Date().toISOString() }; }, installUpdate() {}, testPush: async () => ({ ok: true }),
 };
 window.__push = p => cb && cb(p);

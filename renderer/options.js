@@ -1,6 +1,6 @@
 // Fleet bridge status: the Options window.
 {
-const keys=['theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
+const keys=['autoCheck','theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
 const el=id=>document.getElementById(id);
 const COLOR_NAMES={classic:'Classic',deep:'Deep space',redalert:'Red alert',daylight:'Daylight',rosso:'Rosso red',blue:'Racing blue',green:'Green',amber:'Amber',white:'White',dark:'Dark',light:'Light'};
 let THEMES={};
@@ -20,6 +20,8 @@ document.querySelectorAll('.chips').forEach(g=>g.addEventListener('click',e=>{co
   if(g.id==='view')window.fleet.setView({view:b.dataset.v})}));
 el('motion').addEventListener('change',()=>window.fleet.setView({motion:el('motion').checked}));
 el('quit').onclick=()=>window.fleet.quit();
+el('checkNow').onclick=async e=>{e.preventDefault();const b=el('checkNow');b.disabled=true;el('chkMsg').textContent='Checking…';let r;try{r=await window.fleet.refresh()}catch(x){r={ok:false,error:String(x)}}
+  el('chkMsg').textContent=!r.ok?'Cannot reach the reports: '+(r.error||'link down'):r.update?'Fleet '+r.update+' is ready: Update now is on the bridge.':r.changed?r.changed+' new report'+(r.changed>1?'s':'')+'.':'Up to date.';b.disabled=false};
 const sign=async()=>{const r=await window.fleet.signInState();el('signState').textContent=r.ok?'Yes, through the '+r.how+'.':r.error};sign();
 const chatTo=async()=>{const r=await window.fleet.chatTarget(),e=el('chatTo'),b=el('openChatIn').querySelector('[aria-pressed=true]');if(!e)return;e.textContent=(b?b.dataset.v==='browser':r.browser)?'Opens in your browser.':r.app?'Found the Claude app ('+r.how+'); chats open there.':'Claude app not found on this PC, so chats open in your browser.'};chatTo();
 el('saveToken').onclick=async e=>{e.preventDefault();el('tokMsg').textContent='Checking it with GitHub…';const r=await window.fleet.setToken(el('ghToken').value);el('ghToken').value='';el('tokMsg').textContent=r.ok?'Saved. Fleet is signed in.':r.error;sign()};

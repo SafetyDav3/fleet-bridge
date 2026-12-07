@@ -32,6 +32,7 @@ const DEFAULTS = {
   pushOpens: 'phone',   // a tap on a phone alert opens: 'phone' = the Fleet phone app at that project, 'chat' = the chat
   phoneUrl: 'https://safetydav3.github.io/fleet-bridge/',   // the phone app (docs/ in this repo, on GitHub Pages)
   checkUpdates: true,   // look for a newer installer in the repo's releases
+  autoCheck: true,      // ask a project's Claude once for a fresh status when the project goes stale
   openChatIn: 'app',    // 'app' = the Claude desktop app when it is installed, 'browser' = the default browser
   pollSeconds: 20,
   staleMinutes: 45,
@@ -308,6 +309,7 @@ async function pollOnce() {
   recordHistory(); if (gh || !String(settings.repo || '').trim()) prune();
   if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); checkForUpdate().catch(() => {}); }
   sendStatus();
+  if (ok) autoCheckIn().catch(() => {});
 }
 function restartPolling() {
   clearInterval(pollTimer);
@@ -344,7 +346,7 @@ function powerState(now) {
   if (rep && (!power || power.source !== 'manual')) { const until = Date.parse(rep.usage_resets); if (!power || power.until !== until) { power = { until, since: now, source: 'report' }; saveSettings(); } }
   if (power && now >= power.until) {
     power = null; saveSettings();
-    notify('⚡ Warp power restored', 'Claude usage is back. Your projects can pick up where they stopped.');
+    notify('⚡ Claude usage is back', 'Your projects can pick up where they stopped.');
     if (settings.sound && settings.volume > 0 && !inQuiet()) chime('hail');
   }
   // every running project went quiet within the same 20 minutes: probably the usage limit
@@ -672,6 +674,52 @@ function saveReplyDrive(dir, p, msg) {
   writeSafe(file, JSON.stringify(rec, null, 2));
   return rec;
 }
+// ---------- check in: ask a quiet project's Claude for a fresh status ----------
+// A check-in is a reply like any other, so a Claude that is still working (it reads its reply file before every
+// post) or listening (its booked check-ins read it) answers with a status post. A session that has stopped cannot
+// hear it: after a few minutes with no answer the console offers its chat instead. It never opens a chat by itself.
+const CHECK_TEXT = 'Fleet check-in: no report from you for a while. Post a fresh status now (step, progress, an honest ETA), then carry on with the work. If you are finished, post done.';
+const isStale = (p, now = Date.now()) => p.done !== true && !isWaiting(p) && now - (Date.parse(p.updated) || 0) > (Number(settings.staleMinutes) || 45) * 60000;
+const lastCheck = id => { const r = (replies[id] || []).filter(x => x.ping); return r.length ? Date.parse(r[r.length - 1].at) || 0 : 0; };
+async function checkIn(p, auto) {
+  if (!/^[a-z0-9-]{1,60}$/.test(p.id)) return { ok: false, error: 'id' };
+  const msg = { text: CHECK_TEXT, at: new Date().toISOString() };
+  let saved = '', error = '';
+  try {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) throw new Error('no status repo set');
+    await saveReplyGitHub(p, msg); saved = 'github';
+  } catch (e) {
+    const dir = driveDir();
+    if (dir) { try { saveReplyDrive(dir, p, msg); saved = 'drive'; } catch {} }
+    if (!saved) error = String(e.message || e);
+  }
+  if (!saved) return { ok: false, error };
+  (replies[p.id] = replies[p.id] || []).push({ text: msg.text, at: msg.at, via: saved, ping: true, ...(auto ? { auto: true } : {}) });
+  replies[p.id] = replies[p.id].slice(-10);
+  return { ok: true, at: msg.at };
+}
+ipcHandle('check-in', async (_e, ids) => {
+  const now = Date.now(), want = Array.isArray(ids) && ids.length ? new Set(ids.map(String)) : null;
+  const list = projects.filter(p => (want ? want.has(p.id) : isStale(p, now)) && p.done !== true);
+  if (!list.length) return { ok: true, sent: 0, failed: 0 };
+  let sent = 0, failed = 0, error = '';
+  for (const p of list) { const r = await checkIn(p, false); if (r.ok) sent++; else { failed++; error = r.error; } }
+  saveSettings(); sendStatus();
+  return { ok: sent > 0, sent, failed, error };
+});
+// Once per quiet spell: a project that went stale in the last day and has not been asked since its last report.
+// Not while Claude usage is out (nobody can answer) and never for one that is waiting on you.
+let autoBusy = false;
+async function autoCheckIn() {
+  if (!settings.autoCheck || autoBusy || (power && Date.now() < power.until)) return;
+  const now = Date.now();
+  const due = projects.filter(p => isStale(p, now) && now - (Date.parse(p.updated) || 0) < 24 * 36e5 && lastCheck(p.id) < (Date.parse(p.updated) || 0));
+  if (!due.length) return;
+  autoBusy = true;
+  try { let any = false; for (const p of due) if ((await checkIn(p, true)).ok) any = true; if (any) { saveSettings(); sendStatus(); } }
+  finally { autoBusy = false; }
+}
+
 // A reply is typed words, or a tap on one of a decision's options (`choice` = its key), with optional words after it.
 ipcHandle('send-reply', async (_e, id, text, how, choice) => {
   id = String(id || ''); text = String(text || '').trim().slice(0, 4000);
