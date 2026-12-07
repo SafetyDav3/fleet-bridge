@@ -14,8 +14,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans
 .hd h1{margin:0}.hd .b{background:var(--li);border-radius:0 24px 24px 0;color:var(--bg);font:700 22px Antonio,'Arial Narrow',sans-serif;letter-spacing:1.5px;text-transform:uppercase;display:flex;align-items:center;padding:0 16px}
 main{padding:14px 20px 20px}
 h2{font:700 13px Antonio,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:var(--sk);margin:16px 0 6px}
-label.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;background:var(--pn);border:1px solid var(--ln);border-radius:10px;margin-bottom:6px;cursor:pointer;min-height:44px}
-label.row small{display:block;color:var(--mut);font-size:12px}
+label.row,div.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;background:var(--pn);border:1px solid var(--ln);border-radius:10px;margin-bottom:6px;cursor:pointer;min-height:44px}
+label.row small,div.row small{display:block;color:var(--mut);font-size:12px}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--or);flex:none}
 input[type=number],input[type=text]{width:110px;font:16px system-ui;padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:#000;color:var(--ink)}
 input[type=text]{width:210px}
@@ -51,6 +51,9 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
 <body>
 <header class="hd"><div class="e"></div><h1 class="b">Options</h1></header>
 <main>
+  <h2>Updates</h2>
+  <div class="row" style="cursor:default"><span>Check now<small>Look for new reports and a new version of Fleet right away. Fleet also looks by itself every few seconds.</small></span><span style="display:flex;align-items:center;gap:8px;flex:none"><span id="chkMsg" style="color:var(--mut);font-size:13px"></span><button type="button" class="q" id="checkNow" style="color:var(--sk);border-color:var(--sk)">Check now</button></span></div>
+  <label class="row"><span>Check for updates by itself<small>Shows "Update now" when a newer version is published</small></span><input type="checkbox" id="checkUpdates"></label>
   <h2>Window</h2>
   <label class="row"><span>Start with Windows<small>Opens quietly in the tray when you sign in.</small></span><input type="checkbox" id="startWithWindows"></label>
   <label class="row"><span>Start hidden<small>Open to the tray instead of showing the window.</small></span><input type="checkbox" id="startHidden"></label>
@@ -59,7 +62,7 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
   <label class="row"><span>Theme<small>Each one is its own layout. It changes as you click.</small></span><span class="chips" id="theme"><button type="button" data-v="bridge">Bridge</button><button type="button" data-v="cockpit">Cockpit</button><button type="button" data-v="mission">Mission Control</button><button type="button" data-v="andon">Shop Floor</button><button type="button" data-v="minimal">Minimal</button></span></label>
   <label class="row"><span>Colours</span><span class="chips" id="color"></span></label>
   <label class="row"><span>View</span><span class="chips" id="view"><button type="button" data-v="consoles">Consoles</button><button type="button" data-v="tiles">Tiles</button><button type="button" data-v="list">List</button></span></label>
-  <label class="row"><span>Motion<small>Moving backgrounds, sweeps and blinking. This switch decides, not the Windows "reduce motion" setting</small></span><input type="checkbox" id="motion"></label>
+  <label class="row"><span>Motion<small>The starfield, the radar and the road. This switch decides, not the Windows "reduce motion" setting</small></span><input type="checkbox" id="motion"></label>
   <h2>Alerts</h2>
   <label class="row"><span>Windows notification when a project is waiting on you</span><input type="checkbox" id="notifications"></label>
   <label class="row"><span>Alert sound<small>Plays when a project starts waiting on you, even with the window hidden</small></span><input type="checkbox" id="sound"></label>
@@ -82,9 +85,6 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
   <label class="row"><span>Tapping a phone alert opens<small>The Fleet phone app at that project, or the chat in Claude</small></span><span class="chips" id="pushOpens"><button type="button" data-v="phone">Fleet phone app</button><button type="button" data-v="chat">The chat</button></span></label>
   <label class="row"><span>ntfy server<small>Leave as is unless you run your own</small></span><input type="text" id="pushServer"></label>
   <div class="ft" style="margin-top:4px;justify-content:flex-end"><span id="pushMsg" style="color:var(--mut);font-size:13px;margin-right:auto"></span><button type="button" class="q" id="testPush" style="color:var(--sk);border-color:var(--sk)">Send a test</button></div>
-  <h2>Updates</h2>
-  <label class="row"><span>Check for updates<small>Shows "Update now" when a newer version is published</small></span><input type="checkbox" id="checkUpdates"></label>
-  <div class="row"><span>Check now<small>Look for new reports and a new version of Fleet right away. Fleet also looks by itself every few seconds.</small></span><span><span id="chkMsg" style="color:var(--mut);font-size:13px;margin-right:8px"></span><button type="button" class="q" id="checkNow" style="color:var(--sk);border-color:var(--sk)">Check now</button></span></div>
   <h2>Quiet projects</h2>
   <label class="row"><span>Ask a quiet project for an update<small>When a project goes stale, Fleet asks its Claude once to report in. A session that has stopped cannot answer; its console then offers its chat.</small></span><input type="checkbox" id="autoCheck"></label>
   <h2>Timing</h2>

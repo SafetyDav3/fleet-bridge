@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.9.5**: Check now (look for new reports and a new Fleet) is at the top of Options.
 - **2.9.4**: Radar contacts work like a real radar: each helper lights up as the sweep crosses it, then fades until the next pass.
 - **2.9.3**: No more blinking. Every light, cursor and alarm holds steady; the radar, starfield and road still move.
 - **2.9.2**: Animations run again with Windows' "reduce motion" setting on: Fleet's own Motion switch in Options decides now.
