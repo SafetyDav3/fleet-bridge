@@ -228,9 +228,9 @@ async function run() {
   check(lv.length === 0, 'thirty generated levels are all beatable, crane gaps covered, a checkpoint in each (' + lv.join('; ') + ')');
   await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
   await js(`document.querySelector('[data-game="pinball"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
-  const launch = await G(`g.pull = 0.8; window.FleetGames._step(0.016); const v = g.ball.vy; let ok = true; for (let i = 0; i < 400; i++) { window.FleetGames._step(0.016); if (!isFinite(g.ball.x) || !isFinite(g.ball.y)) ok = false; } return [v < -1000, ok, g.lives];`);
+  const launch = await G(`g.pull = 0.8; window.FleetGames._step(0.016); const v = g.ball.vy; let ok = true; for (let i = 0; i < 400; i++) { window.FleetGames._step(0.016); if (g.balls.some(b => !isFinite(b.x) || !isFinite(b.y))) ok = false; } return [v < -1000, ok, g.lives];`);
   check(launch[0] && launch[1] && launch[2] >= 2, 'pinball: the plunger launches, the ball stays sane for six seconds (' + launch + ')');
-  const backLane = await G(`g.ball = { x: 700, y: 560, vx: 0, vy: 200, inLane: false }; const l0 = g.lives; window.FleetGames._step(0.016); return [g.ball.inLane, g.lives === l0];`);
+  const backLane = await G(`g.hold = null; g.serve(); g.ball = { x: 700, y: 560, vx: 0, vy: 200, inLane: false }; const l0 = g.lives; window.FleetGames._step(0.016); return [g.ball.inLane, g.lives === l0];`);
   check(backLane[0] && backLane[1], 'pinball: a ball that rolls back into the lane goes on the plunger, no ball lost');
   await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
   await js(`document.querySelector('[data-game="backlog"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
