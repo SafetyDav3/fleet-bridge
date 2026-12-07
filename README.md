@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.4.0**: Every game plays better: sound effects (M to mute), title and pause screens, score pop-ups; new levels, enemies, power-ups and bosses across all seven games.
 - **2.3.0**: Dope Run, a 1980s-style buy-low, sell-high trading game; better graphics in every game (smooth movement, sparks, dust, screen shake, shadows, lights and depth).
 - **2.2.0**: Steel Toe Sam, a platformer; in Forklift Crossing you now drive the forklift; each game shows its keys under the screen; game fixes (no stuck keys, a pinball ball save, a ball that never crawls).
 - **2.1.0**: Five themes, each its own layout, with colours to choose from; Compact consoles; five waiting games that pause when you are needed. Also: the radar sweeps true, and animations no longer stutter.

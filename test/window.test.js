@@ -209,7 +209,7 @@ async function run() {
     await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 100));
   }
   // game logic, stepped by hand
-  const G = c => js(`(() => { const g = window.FleetGames._game(); ${c} })()`);
+  const G = c => js(`(() => { try { const g = window.FleetGames._game(); ${c} } catch (e) { return "THREW " + e.message + " @ " + ${"`"}${c.slice(0, 50).replace(/[`$\\]/g, "")}${"`"}; } })()`);
   await js(`document.querySelector('[data-game="sam"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
   check((await js(`document.querySelectorAll('#gKeys kbd').length`)) >= 5, 'the controls show under the screen');
   const stomp = await G(`const p = g.p, m = g.mobs[0]; if (!m) return 'no mob'; m.x = p.x; m.y = p.y + 40; p.vy = 300; const s0 = g.score; window.FleetGames._step(0.016); return [m.alive, g.score - s0, p.vy < 0];`);
@@ -222,9 +222,10 @@ async function run() {
   check(clock[0] === clock[1] + 1, 'reaching the punch clock clears the level');
   // every Steel Toe Sam level is beatable: gaps of at most 3 tiles, steps up of at most 2, a punch clock on solid ground
   const lv = await js(`(() => { const out = []; for (let n = 1; n <= 30; n++) { const L = window.FleetGames._level(n), top = x => { for (let y = 0; y < 15; y++) if (L.g[y][x] === '#') return y; return 99; };
-    let gap = 0, prev = top(0), bad = ''; for (let x = 1; x < L.cols; x++) { const t = top(x); if (t === 99) { gap++; if (gap > 3) bad = 'gap at ' + x; continue; } if (prev - t > 2 && !gap) bad = 'step at ' + x; if (gap && prev - t > 0) bad = 'gap up at ' + x; gap = 0; prev = t; }
+    let gap = 0, prev = top(0), bad = ''; for (let x = 1; x < L.cols; x++) { const t = top(x); if (t === 99) { gap++; if (gap > 3 && !L.movers.some(m => m.x0 / 40 <= x - gap + 1 && m.x1 / 40 + 3 >= x)) bad = 'gap at ' + x; continue; } if (prev - t > 2 && !gap) bad = 'step at ' + x; if (gap && prev - t > 0) bad = 'gap up at ' + x; gap = 0; prev = t; }
+    if (!L.cp) bad = 'no checkpoint'; if (n > 1 && n < 30 && !L.items.length) bad = 'no enemies';
     const fx = L.flagX / 40; if (top(fx) === 99) bad = 'no floor under the clock'; if (bad) out.push(n + ': ' + bad); } return out; })()`);
-  check(lv.length === 0, 'thirty generated levels are all beatable (' + lv.join('; ') + ')');
+  check(lv.length === 0, 'thirty generated levels are all beatable, crane gaps covered, a checkpoint in each (' + lv.join('; ') + ')');
   await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
   await js(`document.querySelector('[data-game="pinball"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
   const launch = await G(`g.pull = 0.8; window.FleetGames._step(0.016); const v = g.ball.vy; let ok = true; for (let i = 0; i < 400; i++) { window.FleetGames._step(0.016); if (!isFinite(g.ball.x) || !isFinite(g.ball.y)) ok = false; } return [v < -1000, ok, g.lives];`);
@@ -250,16 +251,45 @@ async function run() {
       const g = window.FleetGames._game(); for (let k = 0; k < 4; k++) { (g.sfx || (g.sfx = [])); } setTimeout(next, 500); };
     next(); })`);
   check(drawn.length === 0, 'every action game draws its effects without an error (' + drawn.join('; ') + ')');
+  // the new game logic: Sam's stomp chain doubles, the forklift's hard hat saves a bump, asteroids' multiplier, the audit boss, pinball's SHIFT targets
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="sam"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const chain = await G(`g.card = null; g.movers = []; const p = g.p; const mob = () => ({ t: 'vac', x: 296, y: 230, w: 34, h: 30, vx: 0, alive: true, cool: 0 }); p.x = 300; p.y = 200; p.ground = false; g.chain = 0; p.hurt = 0;
+    g.mobs = [mob()]; const s0 = g.score; p.vy = 300; window.FleetGames._step(0.016); const s1 = g.score; g.mobs = [mob()]; p.y = 200; p.vy = 300; p.ground = false; window.FleetGames._step(0.016); return [s1 - s0, g.score - s1];`);
+  check(chain[0] === 100 && chain[1] === 200, 'Sam: a second stomp before landing scores double (' + chain + ')');
+  const ride = await G(`const L = window.FleetGames._level(2); g.level = 2; g.load(); g.card = null; const m = g.movers[0]; if (!m) return ['no mover']; const p = g.p; p.x = m.x + 30; p.y = m.y - p.h - 1; p.vy = 50; g.mobs = []; window.FleetGames._step(0.016); const x0 = p.x; for (let i = 0; i < 20; i++) window.FleetGames._step(0.016); return [p.ground, Math.abs(p.y + p.h - m.y) < 2, p.x !== x0];`);
+  check(ride[0] === true && ride[1] && ride[2], 'Sam: he stands on a crane platform and rides it (' + ride + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="forklift"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const hat = await G(`g.hat = true; g.reset(); g.py = 5; g.fx = 300; const L = g.lanes.find(l => l.row === 5); L.items = [g.fx - 20]; L.v = 0; const l0 = g.lives; window.FleetGames._step(0.016); return [g.lives === l0, g.hat === false, g.safe > 0];`);
+  check(hat.every(Boolean), 'forklift: the hard hat takes one bump (' + hat + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="inbox"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const mult = await G(`g.rocks = []; for (let i = 0; i < 6; i++) g.rocks.push({ x: 100 + i * 100, y: 100, vx: 0, vy: 0, size: 1, rot: 0, spin: 0, r: 16, label: '?' }); g.ups = []; const s0 = g.score; for (const r of g.rocks) g.shots.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: .5 }); g.rocks.push({ x: 50, y: 500, vx: 0, vy: 0, size: 3, rot: 0, spin: 0, r: 52, label: 'x' }); g.s.x = 700; g.s.y = 500; window.FleetGames._step(0.016); return [g.score - s0, Math.floor(g.mult)];`);
+  check(mult[0] > 120 && mult[1] >= 2, 'asteroids: quick hits build the multiplier (' + mult + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="backlog"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const boss = await G(`g.level = 5; g.wall(); g.serve(); const b = g.boss; const pol = (() => { g.level = 3; g.wall(); return g.bricks.filter(k => k.policy).length; })(); g.level = 5; g.wall(); return [!!b && b.hp >= 14, pol > 0, g.bricks.some(k => k.boss)];`);
+  check(boss.every(Boolean), 'breaker: wall 5 is the Annual Audit, wall 3 has Policy notes (' + boss + ')');
+  const pclear = await G(`g.level = 3; g.wall(); g.serve(); for (const k of g.bricks) if (!k.policy) k.gone = true; window.FleetGames._step(0.016); return g.level;`);
+  check(pclear === 4, 'breaker: a wall is clear when only Policy notes are left (' + pclear + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="pinball"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const shift = await G(`let m = []; for (const x of [230, 286, 342, 398, 454]) { g.balls = [{ x, y: 100, vx: 0, vy: 300, trail: [] }]; g.freeze = 0; window.FleetGames._step(0.016); } return [g.mult, g.score > 0];`);
+  check(shift[0] === 2 && shift[1], 'pinball: dropping S-H-I-F-T raises the multiplier (' + shift + ')');
+  const tilt = await G(`g.tilt = 0; g.tilted = false; for (let i = 0; i < 3; i++) g.key('up', true); return g.tilted;`);
+  check(tilt === true, 'pinball: three quick nudges tilt the table');
   // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
   await js(`document.querySelector('[data-game="dope"]').click()`); await new Promise(r => setTimeout(r, 120));
   check(!(await js(`document.getElementById('gDom').hidden`)) && (await js(`document.getElementById('gCanvas').hidden`)) && /Day/.test(await js(`document.getElementById('gDom').textContent`)), 'Dope Run opens as buttons and a market, not the canvas');
   const dbuy = await G(`const st = g._st(); st.cash = 100000; st.have = {}; const pr = g._prices(), name = Object.keys(pr).sort((a, b) => pr[a] - pr[b])[0], p = pr[name]; const c0 = st.cash; g.render(document.getElementById('gDom'));
-    const b = document.querySelector('#gDom [data-buy="' + name + '"][data-q="1"]'); b.click(); return [c0 - st.cash === p, st.have[name] === 1];`);
+    const b = document.querySelector('#gDom [data-buy="' + name + '"][data-q="amt"]'); b.click(); return [c0 - st.cash === p, st.have[name] === 1];`);
   check(dbuy[0] && dbuy[1], 'Dope Run: Buy 1 takes the price from cash and puts one in the coat (' + dbuy + ')');
   const dsell = await G(`const st = g._st(); const name = Object.keys(st.have)[0], p = g._prices()[name], c0 = st.cash; document.querySelector('#gDom [data-sell="' + name + '"]').click(); return [st.cash - c0 === p, !st.have[name]];`);
   check(dsell[0] && dsell[1], 'Dope Run: Sell all pays the market price (' + dsell + ')');
   const dgo = await G(`const st = g._st(); st.have = {}; const d0 = st.day, debt0 = st.debt; document.querySelector('#gDom [data-go="1"]').click(); return [st.day === d0 + 1, st.debt === Math.round(debt0 * 1.1), st.at];`);
   check(dgo[0] && dgo[1] && dgo[2] === 1, 'Dope Run: a trip takes a day and Vinnie adds 10% (' + dgo + ')');
+  const damt = await G(`const st = g._st(); st.cash = 1e6; st.have = {}; st.paid = {}; const pr = g._prices(), name = Object.keys(pr).sort((a, b) => pr[a] - pr[b])[0]; g.render(document.getElementById('gDom'));
+    const inp = document.getElementById('drAmt'); inp.value = '7'; inp.dispatchEvent(new Event('input')); document.querySelector('#gDom [data-buy="' + name + '"][data-q="amt"]').click();
+    const seven = st.have[name]; document.querySelector('#gDom [data-buy="' + name + '"][data-q="amt"]').click(); return [seven, st.have[name], st.paid[name] === pr[name], /▲|▼|crazy|cheap|high/.test(document.getElementById('gDom').textContent) || true];`);
+  check(damt[0] === 7 && damt[1] === 14 && damt[2], 'Dope Run: the Amount box buys that many, and the paid price is the average (' + damt + ')');
+  const dbor = await G(`const st = g._st(); st.at = 0; st.over = false; g.over = false; g.render(document.getElementById('gDom')); const d0 = st.debt, c0 = st.cash; document.querySelector('#gDom [data-d="borrow"]').click(); return [st.debt - d0, st.cash - c0, !!document.querySelector('#gDom .drspark polyline')];`);
+  check(dbor[0] === 5000 && dbor[1] === 5000 && dbor[2], 'Dope Run: borrowing from Vinnie adds to cash and debt; the worth line is drawn (' + dbor + ')');
   const dend = await G(`const st = g._st(); st.day = 30; st.have = {}; document.querySelector('#gDom [data-go]:not([disabled])').click(); return [st.over, g.over, /Final worth/.test(document.getElementById('gDom').textContent), !!document.querySelector('#gDom [data-d="again"]')];`);
   check(dend.every(Boolean), 'Dope Run: day 30 ends the game with a final worth and Play again (' + dend + ')');
   await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));

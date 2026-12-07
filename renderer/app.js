@@ -495,6 +495,7 @@ window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,
   showNote();
   if(window.FleetGames)window.FleetGames.watch(projects.filter(p=>isWait(p)&&!isAcked(p)&&!isSnoozed(p)).map(p=>({id:p.id,name:p.name,waiting:String(p.waiting)})));
   lastStale=projects.map(p=>linkState(p)+gone(p)).join();render()});
+window.fleetSoundOn=()=>sound;
 window.fleet.onChime(c=>window.fleetSound.play(c.name,c.volume));
 tick();
 }
