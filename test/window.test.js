@@ -88,6 +88,12 @@ async function run() {
     await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 1100));
     check(/Warp core/.test(await words()) && /Stardate/.test(await words()), 'the bridge keeps its warp core and stardate');
   }
+  { // the cockpit road slides on the GPU: an animated background repainted the whole road every frame (2.8.1)
+    await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'cockpit', motion: true } })})`); await new Promise(r => setTimeout(r, 300));
+    const kf = await js(`(()=>{const a=document.getAnimations().find(a=>a.animationName==='road');return a?JSON.stringify(a.effect.getKeyframes().map(k=>Object.keys(k).filter(x=>!['offset','easing','composite','computedOffset'].includes(x)))):'none'})()`);
+    check(/transform/.test(kf) && !/background/i.test(kf), 'the cockpit road animates by transform only (' + kf + ')');
+    await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
+  }
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
 
   // an unchanged update keeps nodes and focus
