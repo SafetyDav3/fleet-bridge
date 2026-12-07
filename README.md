@@ -103,9 +103,9 @@ startup tidy-up, the Drive tidy-up, saved settings, the saved sign-in, the updat
 against a GitHub repo kept in memory. `test/window.test.js` opens the real window with hostile status files (nothing
 in a report ever runs as code) and checks the views, the project screens, the Reply box and Options.
 
-Every push to `main` runs the tests on Windows. Releasing is a deliberate step: bump `version` in `package.json`, add
-its line under Versions, push, then push the tag `v<version>`. The tag's run tests again, builds the installer and
-publishes release `v<version>`. Fleet installs an update only when its sha256 matches the release's.
+Every push to `main` runs the tests on Windows. Releasing is a deliberate step: bump `version` in `package.json` and
+add its line under Versions. When that version has no release yet, the same job builds the installer and publishes
+release `v<version>`, after the tests pass. Fleet installs an update only when its sha256 matches the release's.
 
 ## Versions
 
