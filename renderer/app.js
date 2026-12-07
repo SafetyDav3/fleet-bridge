@@ -482,16 +482,19 @@ new MutationObserver(ms=>{const t=performance.now();for(const m of ms)for(const 
 /* live feed from the app */
 let feed={ok:false,error:'Connecting…'};
 function tool(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;$('tools').appendChild(b);return b}
-// Check in: ask every quiet project's Claude for a fresh status. Only there when something has gone quiet.
+// Check in: ask the projects' Claudes for a fresh status.
 // (Refresh moved to Options as "Check now": Fleet already looks every few seconds by itself.)
 const quietOnes=()=>projects.filter(p=>!isDone(p)&&!isWait(p)&&!gone(p)&&['stale','down'].includes(linkState(p)));
-const checkBtn=tool('Check in','gh',async()=>{if(checkBtn.disabled)return;const ids=quietOnes().map(p=>p.id);if(!ids.length)return;
+// Always on the toolbar. With projects gone quiet it asks just those; with none quiet it asks every one still at work.
+const workingOnes=()=>projects.filter(p=>!isDone(p)&&!isWait(p)&&!gone(p));
+const checkBtn=tool('Check in','gh',async()=>{if(checkBtn.disabled)return;const q=quietOnes(),ids=(q.length?q:workingOnes()).map(p=>p.id);
+  if(!ids.length){checkBtn.textContent='Nobody at work';checkBtn.disabled=true;setTimeout(()=>{checkBtn.disabled=false;labelCheck()},2500);return}
   checkBtn.disabled=true;checkBtn.textContent='Asking…';
   let r;try{r=await window.fleet.checkIn(ids)}catch(e){r={ok:false,error:String(e)}}
   checkBtn.textContent=r.ok?'Asked '+r.sent:'Not sent';checkBtn.title=r.ok?'Each one answers at its next check; a stopped session cannot, and its console offers the chat':(r.error||'');
   setTimeout(()=>{checkBtn.disabled=false;labelCheck()},2500)});
-checkBtn.id='checkBtn';checkBtn.title='Ask every quiet project for a fresh status';
-function labelCheck(){const n=quietOnes().length;checkBtn.hidden=!n;if(!checkBtn.disabled)checkBtn.textContent=wd('ping')+(n>1?' ('+n+')':'')}
+checkBtn.id='checkBtn';checkBtn.title='Ask for a fresh status: the quiet projects, or every one at work when none is quiet';
+function labelCheck(){const n=quietOnes().length;if(!checkBtn.disabled)checkBtn.textContent=wd('ping')+(n>1?' ('+n+')':'')}
 const warpBtn=tool('Warp core','gh',()=>{if(powerOut()){powerHidden=false;showPower()}else{powerSet=!powerSet;el_reset();showPower()}$('power').scrollIntoView({block:'nearest'})});
 warpBtn.title='Claude usage ran out? Set when it comes back, and Fleet counts down to it';
 const muteBtn=tool('Sound on','gh',()=>{sound=!sound;muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});

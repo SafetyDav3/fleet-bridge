@@ -111,7 +111,7 @@ async function run() {
   const sounds = await js(`Promise.all(window.fleetSound.names.map(async n => { const d = await window.fleetSound.render(n, 50); let pk = 0; for (const x of d) pk = Math.max(pk, Math.abs(x)); return [n, pk]; }))`);
   for (const [n, pk] of sounds) check(pk > 0.02 && pk < 0.6, `sound ${n} is audible and not harsh (peak ${pk.toFixed(3)})`);
 
-  // Refresh lives in Options now; the toolbar's Check in asks every quiet project for news, and is only there when one is quiet
+  // Refresh lives in Options now; the toolbar's Check in asks the quiet projects for news (all at work when none is quiet)
   check(!(await js(`[...document.querySelectorAll('#tools button')].some(x => x.textContent === 'Refresh')`)), 'no Refresh button on the bridge');
   const ck = await js(`(async () => { const b = [...document.querySelectorAll('#tools button')].find(x => /^Hail the fleet/.test(x.textContent)); if (!b || b.hidden) return ['missing']; const before = b.textContent; b.click(); await new Promise(r => setTimeout(r, 100)); return [before, b.textContent, (window.__checked || []).join()]; })()`);
   check(ck[0] === 'Hail the fleet (2)' && ck[1] === 'Asked 2' && ck[2] === 'stale,weird', 'Check in asks the two quiet projects (' + ck.join(' → ') + ')');
@@ -123,8 +123,11 @@ async function run() {
   check(/Fleet asked for an update at .*Waiting for its answer/.test(await js(`document.querySelector('[data-id="stale"] .chk').textContent`)), 'after asking, the console says it is waiting for the answer');
   await js(`window.__push(${JSON.stringify(withPing(10, 'https://claude.ai/code/session_q'))})`); await new Promise(r => setTimeout(r, 200));
   check(/No answer/.test(await js(`document.querySelector('[data-id="stale"] .chk').textContent`)) && await js(`!!document.querySelector('[data-id="stale"] [data-wake]')`), 'no answer in a few minutes: the console offers its chat');
-  await js(`window.__push(${JSON.stringify({ ...payload, projects: projects.filter(p => p.id === 'long') })})`); await new Promise(r => setTimeout(r, 200));
-  check(await js(`document.getElementById("checkBtn").hidden`), 'nothing quiet: no Check in button');
+  await new Promise(r => setTimeout(r, 2600));
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: projects.filter(p => p.id === 'long').map(p => ({ ...p, waiting: '' })) })})`); await new Promise(r => setTimeout(r, 200));
+  const all = await js(`(async () => { const b = document.getElementById('checkBtn'); const vis = !b.hidden, txt = b.textContent; b.click(); await new Promise(r => setTimeout(r, 100)); return [vis, txt, (window.__checked || []).join()]; })()`);
+  check(all[0] && all[1] === 'Hail the fleet' && all[2] === 'long', 'nothing quiet: the button stays, and asks every project at work (' + all.join(' | ') + ')');
+  await new Promise(r => setTimeout(r, 2600));
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
 
   // out of usage: the yellow-alert panel with its countdown, and the quick "In 2 h" setter
