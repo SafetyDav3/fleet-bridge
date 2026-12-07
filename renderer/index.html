@@ -448,11 +448,35 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=andon] .gcard b,:root[data-theme=minimal] .gcard b{font-family:system-ui,sans-serif;text-transform:none}
 html.gaming body{overflow:hidden}
 .gplay{flex-direction:column;gap:10px}
-.gkeys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font:500 13px system-ui,'Segoe UI',sans-serif;color:var(--mut);opacity:.85}
+.gkeys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font:500 13px system-ui,'Segoe UI',sans-serif;color:var(--mut)}
 .gk{display:inline-flex;align-items:center;gap:4px}.gk em{font-style:normal;margin-left:4px}
 .gkeys kbd{min-width:22px;padding:1px 6px;border-radius:5px;border:1px solid var(--ln);border-bottom-width:2px;background:var(--pn);color:var(--ink);font:600 12px/1.5 'JetBrains Mono',Consolas,monospace;text-align:center}
 .gkeys kbd.on{background:var(--or);color:var(--on,#05060c);border-color:var(--or)}
 .gplay canvas{max-height:calc(100% - 34px)}
+.gdom{flex:1;min-height:0;width:100%;max-width:1000px;overflow:auto;text-transform:none;letter-spacing:0;font:15px/1.4 system-ui,'Segoe UI',sans-serif}
+.dr{display:flex;flex-direction:column;gap:12px}
+.drstats{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 16px;border-radius:12px;background:var(--pn);border:1px solid var(--ln);color:var(--mut)}
+.drstats b{color:var(--ink);font-variant-numeric:tabular-nums}.drstats b.bad{color:var(--rd)}.drstats .drat{margin-left:auto}
+.drev{padding:12px 16px;border-radius:12px;border:2px solid var(--or);background:var(--card)}.drev.bad{border-color:var(--rd)}.drev div,.drhome div,.drtravel div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.drm{width:100%;border-collapse:collapse}.drm th{text-align:left;color:var(--mut);font-weight:600;font-size:13px;padding:4px 8px;border-bottom:1px solid var(--ln)}
+.drm td{padding:6px 8px;border-bottom:1px solid var(--ln);font-variant-numeric:tabular-nums}.drm .drb{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}.dr>*{flex-shrink:0}.drm td:last-child{width:1%;white-space:nowrap}
+.dr .btn{min-height:34px;padding:4px 12px;font-size:13px}.dr .btn[disabled]{opacity:.45;cursor:default}
+.dr .dim{color:var(--mut)}.drhome,.drtravel{padding:12px 16px;border-radius:12px;border:1px solid var(--ln);background:var(--card)}
+.drlog p{margin:4px 0;color:var(--mut)}.drlog p.now{color:var(--or);font-weight:600}.drlog span{display:inline-block;min-width:58px;color:var(--mut);font-weight:400;font-size:13px}
+.drbar{display:inline-block;vertical-align:middle;width:60px;height:6px;margin-left:8px;border-radius:3px;background:var(--ln);overflow:hidden}.drbar i{display:block;height:100%;border-radius:3px;transition:width .4s}
+.drsky{position:relative;height:96px;border-radius:12px;overflow:hidden;padding:14px 18px;display:flex;flex-direction:column;justify-content:flex-end;
+  background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.35)),
+  linear-gradient(90deg,var(--pn) 0 6%,transparent 6% 9%,var(--pn) 9% 17%,transparent 17% 19%,var(--pn) 19% 24%,transparent 24% 30%,var(--pn) 30% 41%,transparent 41% 44%,var(--pn) 44% 52%,transparent 52% 55%,var(--pn) 55% 68%,transparent 68% 71%,var(--pn) 71% 80%,transparent 80% 83%,var(--pn) 83% 100%) bottom/100% 62% no-repeat,
+  linear-gradient(180deg,var(--card),var(--bg))}
+.drsky::after{content:'';position:absolute;inset:auto 0 0 0;height:62%;background:radial-gradient(circle,var(--or) 1.2px,transparent 1.8px) 0 0/22px 14px;opacity:.35;mix-blend-mode:screen}
+.drsky::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 70% 90% at 70% 0,var(--hue,var(--or)),transparent 70%);opacity:.28}
+.drsky b{position:relative;z-index:1;font-size:26px;line-height:1.1;color:var(--ink)}.drsky em{position:relative;z-index:1;font-style:normal;color:var(--mut);font-size:13px}
+.drp1{--hue:var(--sk)}.drp2{--hue:var(--li)}.drp3{--hue:var(--gn)}.drp4{--hue:var(--or)}.drp5{--hue:var(--sk)}.drp0{--hue:var(--mut)}
+.drsky{box-shadow:inset 0 -3px 0 var(--hue,var(--or))}
+.drsky.chase{animation:drsiren .5s steps(2) infinite}.drsky.chase em{color:var(--rd);font-weight:700}
+@keyframes drsiren{0%{box-shadow:inset 0 -3px 0 var(--rd),inset 0 0 40px rgba(255,60,60,.35)}100%{box-shadow:inset 0 -3px 0 var(--sk),inset 0 0 40px rgba(80,140,255,.35)}}
+
+
 </style>
 </head>
 <body>

@@ -1,7 +1,7 @@
 {
   "name": "fleet-status",
   "productName": "Fleet bridge status",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A Windows tray app that watches your running Claude projects and alerts you when one needs input.",
   "main": "main.js",
   "private": true,

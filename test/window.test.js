@@ -194,10 +194,10 @@ async function run() {
   check(await js(`!!document.querySelector('.con.car[data-id="long"] .lp.on.r[data-d="wait"]')`), 'a waiting project lights the INPUT lamp');
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
 
-  // the waiting games: five of them, each starts and runs; a new question pauses the game, Answer now goes to Reply
+  // the waiting games: seven of them, each starts and runs; a new question pauses the game, Answer now goes to Reply
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 100));
   await js(`[...document.querySelectorAll('#tools button')].find(b => b.textContent === 'Games').click()`); await new Promise(r => setTimeout(r, 200));
-  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 6, 'the games menu lists six games');
+  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 7, 'the games menu lists seven games');
   const press = k => js(`(() => { const o = { key: ${JSON.stringify(k)}, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); })()`);
   for (const id of ['sam', 'forklift', 'gusset', 'inbox', 'backlog', 'pinball']) {
     await js(`document.querySelector('[data-game="${id}"]').click()`); await new Promise(r => setTimeout(r, 120));
@@ -235,6 +235,35 @@ async function run() {
   await js(`document.querySelector('[data-game="backlog"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
   const crawl = await G(`g.key('action'); const b = g.balls[0]; b.vx = 5; b.vy = -5; b.y = 400; window.FleetGames._step(0.016); return [Math.hypot(b.vx, b.vy) >= 299, Math.abs(b.vy) >= Math.hypot(b.vx, b.vy) * .29];`);
   check(crawl[0] && crawl[1], 'backlog: the ball never crawls or runs flat');
+  // the effects: a crash throws debris and shakes the screen; the forklift glides between cells instead of jumping
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
+  await js(`document.querySelector('[data-game="forklift"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const glide = await G(`g.dead = 0; g.reset(); g.key('left'); const target = g.fx, before = g.rx; window.FleetGames._step(0.016); const mid = g.rx; for (let i = 0; i < 30; i++) window.FleetGames._step(0.016); return [before !== target, mid !== before && mid !== target, Math.abs(g.rx - target) < 1];`);
+  check(glide[0] && glide[1] && glide[2], 'forklift: it glides to the next cell instead of jumping (' + glide + ')');
+  const crash = await G(`g.dead = 0; g.reset(); g.time = 0.001; window.FleetGames._step(0.016); return [(g.sfx || []).length, g.shake];`);
+  check(crash[0] > 10 && crash[1] > 0, 'forklift: a crash throws debris and shakes the screen (' + crash + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
+  // every action game draws a few seconds of frames with its effects without an error
+  const drawn = await js(`new Promise(res => { const errs = []; const h = e => errs.push(e.message); addEventListener('error', h); const ids = ['sam', 'forklift', 'gusset', 'inbox', 'backlog', 'pinball']; let i = 0;
+    const next = () => { if (i >= ids.length) { removeEventListener('error', h); document.getElementById('gMenu').click(); return res(errs); }
+      document.getElementById('gMenu').click(); document.querySelector('[data-game="' + ids[i++] + '"]').click(); window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+      const g = window.FleetGames._game(); for (let k = 0; k < 4; k++) { (g.sfx || (g.sfx = [])); } setTimeout(next, 500); };
+    next(); })`);
+  check(drawn.length === 0, 'every action game draws its effects without an error (' + drawn.join('; ') + ')');
+  // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
+  await js(`document.querySelector('[data-game="dope"]').click()`); await new Promise(r => setTimeout(r, 120));
+  check(!(await js(`document.getElementById('gDom').hidden`)) && (await js(`document.getElementById('gCanvas').hidden`)) && /Day/.test(await js(`document.getElementById('gDom').textContent`)), 'Dope Run opens as buttons and a market, not the canvas');
+  const dbuy = await G(`const st = g._st(); st.cash = 100000; st.have = {}; const pr = g._prices(), name = Object.keys(pr).sort((a, b) => pr[a] - pr[b])[0], p = pr[name]; const c0 = st.cash; g.render(document.getElementById('gDom'));
+    const b = document.querySelector('#gDom [data-buy="' + name + '"][data-q="1"]'); b.click(); return [c0 - st.cash === p, st.have[name] === 1];`);
+  check(dbuy[0] && dbuy[1], 'Dope Run: Buy 1 takes the price from cash and puts one in the coat (' + dbuy + ')');
+  const dsell = await G(`const st = g._st(); const name = Object.keys(st.have)[0], p = g._prices()[name], c0 = st.cash; document.querySelector('#gDom [data-sell="' + name + '"]').click(); return [st.cash - c0 === p, !st.have[name]];`);
+  check(dsell[0] && dsell[1], 'Dope Run: Sell all pays the market price (' + dsell + ')');
+  const dgo = await G(`const st = g._st(); st.have = {}; const d0 = st.day, debt0 = st.debt; document.querySelector('#gDom [data-go="1"]').click(); return [st.day === d0 + 1, st.debt === Math.round(debt0 * 1.1), st.at];`);
+  check(dgo[0] && dgo[1] && dgo[2] === 1, 'Dope Run: a trip takes a day and Vinnie adds 10% (' + dgo + ')');
+  const dend = await G(`const st = g._st(); st.day = 30; st.have = {}; document.querySelector('#gDom [data-go]:not([disabled])').click(); return [st.over, g.over, /Final worth/.test(document.getElementById('gDom').textContent), !!document.querySelector('#gDom [data-d="again"]')];`);
+  check(dend.every(Boolean), 'Dope Run: day 30 ends the game with a final worth and Play again (' + dend + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
+  await js(`document.querySelector('[data-game="backlog"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
   await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); window.dispatchEvent(new Event('blur'))`);
   check(await js('window.FleetGames.state().paused') && !(await js(`document.querySelector('#gKeys kbd.on')`)), 'leaving the window pauses the game and lets go of every key');
   await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 80));
