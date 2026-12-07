@@ -26,7 +26,7 @@ No need to go back into the chat.
   flight-control terminal (Green, Amber, White); **Shop Floor**, an andon board you read across the room (Dark, Light);
   **Minimal**, plain cards (Dark, Light).
 - **Views:** Consoles, Tiles, List, and **Compact**: one line per console, More opens one. Full screen with F11.
-- **Waiting games**, while Claude works: First Week at Gerarden (a top-down RPG: the new hire's week in the real shop), Steel Toe Sam (a platformer: run to the punch clock), Forklift Crossing
+- **Waiting games**, while Claude works: First Week at Gerarden (a top-down RPG: the new hire's week in the real shop), GFD (open world: drive anything, missions from the crew, the sheriff on your tail), Steel Toe Sam (a platformer: run to the punch clock), Forklift Crossing
   (drive the pallet to the dock), Flappy Gusset, Inbox Asteroids, Backlog Breaker and Night Shift Pinball. Originals,
   with jokes, and each game's keys shown under it. A game pauses the moment a project needs you, with Answer now.
 - **Light:** no frameworks, built-in fonts, decoration only while the window is in front, nothing sent anywhere
@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.7.0**: New game: GFD, an open-world top-down game around the shop and into the city. Drive anything, seven missions from the crew, the sheriff, nobody dies.
 - **2.6.0**: First Week at Gerarden: three save slots that autosave where you stand, wider doors you slide through, a minimap, Space hints, a vending machine, six hidden Golden Gussets.
 - **2.5.0**: New game: First Week at Gerarden, a top-down RPG in the real shop with the real crew. Monday to Friday: broom, saw, Daisy, weld, ship it.
 - **2.4.1**: Pinball rebuilt so it plays properly: real flipper hits, a narrower drain, slingshots, outlanes and a one-way gate on the launch lane.

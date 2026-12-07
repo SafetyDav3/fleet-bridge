@@ -197,7 +197,7 @@ async function run() {
   // the waiting games: seven of them, each starts and runs; a new question pauses the game, Answer now goes to Reply
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 100));
   await js(`[...document.querySelectorAll('#tools button')].find(b => b.textContent === 'Games').click()`); await new Promise(r => setTimeout(r, 200));
-  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 8, 'the games menu lists eight games');
+  check((await js(`document.querySelectorAll('#gList .gcard').length`)) === 9, 'the games menu lists nine games');
   const press = k => js(`(() => { const o = { key: ${JSON.stringify(k)}, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); })()`);
   for (const id of ['sam', 'forklift', 'gusset', 'inbox', 'backlog', 'pinball']) {
     await js(`document.querySelector('[data-game="${id}"]').click()`); await new Promise(r => setTimeout(r, 120));
@@ -341,6 +341,31 @@ async function run() {
     g.p.x = 39 * 32; g.p.y = 11.9 * 32 + 8; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); for (let i = 0; i < 120 && g.p.x < 42 * 32; i++) window.FleetGames._step(1 / 60); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' })); out.push(g.p.x >= 42 * 32 || [Math.round(g.p.x), Math.round(g.p.y), !!g.dlg, !!g.mini, !!g.menu, g.faint, !!g.dayEnd].join('/'));
     return out;`);
   check(doors.every(Boolean), 'RPG: walking at a door off-centre slides you through: office door three ways, the side door to the yard (' + doors + ')');
+  // GFD: every mission place can be reached from the shop, and a robot plays all seven missions through the real game
+  await js(`localStorage.removeItem('fleet-gfd'); document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="gfd"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  const gReach = await G(`const Wd = g._w, seen = new Uint8Array(180 * 116), q = [[60, 50]]; seen[50 * 180 + 60] = 1;
+    while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= 180 || ny >= 116 || seen[ny * 180 + nx] || Wd.S[ny][nx]) continue; seen[ny * 180 + nx] = 1; q.push([nx, ny]); } }
+    const bad = []; for (const [k, [x, y]] of Object.entries(Wd.place)) if (!seen[Math.floor(y) * 180 + Math.floor(x)]) bad.push(k); for (const r of Wd.roads) { const x = r.h ? Math.floor((r.a0 + r.a1) / 2) : r.c, y = r.h ? r.c : Math.floor((r.a0 + r.a1) / 2); if (!seen[y * 180 + x]) bad.push('road ' + r.c); } return bad;`);
+  check(gReach.length === 0, 'GFD: every place and road can be reached from the shop (' + gReach.join(', ') + ')');
+  const gRun = await G(`const st = dt => { g.freeze = 0; window.FleetGames._step(dt); }, log = []; let guard = 0;
+    const truck = () => g.cars.find(c => c.tag === 'gfd');
+    while (!g.credits && !g.over && guard++ < 600) {
+      if (g.dlg) { g.key('action', true); continue; }
+      if (g.busted > 0) { st(.5); log.push('busted'); continue; }
+      if (!g._mission()) { if (g.m >= 7) break; if (g.passed && g.passed.bad) log.push('failed: ' + g.passed.sub); g.p.car = null; g._start(g.m); continue; }
+      const s = g._cur(); if (!s) { st(.05); continue; }
+      if (s.getin) { const t = truck(); if (g.p.car !== t) { if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } t.vx = t.vy = 0; g.p.x = t.x; g.p.y = t.y + 40; g._action(); } st(.05); continue; }
+      if (s.ram) { const t = truck(); t.joyHits = 4; st(.05); continue; }
+      if (s.lose) { g.stars = 0; st(.05); continue; }
+      if (s.goto) { const tg = g._target(); if (s.need === 'gfd') { const t = truck(); if (g.p.car !== t) { g.p.x = t.x; g.p.y = t.y + 40; g._action(); } t.x = tg.x; t.y = tg.y; t.vx = t.vy = 0; } else { if (s.need === 'foot' && g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } if (g.p.car) { g.p.car.x = tg.x; g.p.car.y = tg.y; g.p.car.vx = g.p.car.vy = 0; } else { g.p.x = tg.x; g.p.y = tg.y; } } st(.05); continue; }
+      if (s.wait) { if (g.p.car) { g.p.car.vx = g.p.car.vy = 0; } st(.25); continue; }
+      st(.05);
+    }
+    for (let i = 0; i < 6 && g.credits; i++) { st(1); g.key('action', true); }
+    return [g.m, g.over, g.cash, log.slice(0, 5).join('; '), guard];`);
+  check(gRun[0] === 7 && gRun[1] === true, 'GFD: a robot finishes all seven missions and the credits roll (' + gRun + ')');
+  const gWorld = await G(`g.ready = false; g.over = false; g.credits = null; g.dlg = null; g.mis = null; g.p.car = null; g.p.x = 120 * 32; g.p.y = 60 * 32 + 40; g.stars = 2; let ai = 0, cops = 0, peds = 0, bad = 0, bust = false; for (let i = 0; i < 600; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); ai = Math.max(ai, g.cars.filter(c => c.driver === 'ai').length); cops = Math.max(cops, g.cars.filter(c => c.type === 'sheriff').length); peds = Math.max(peds, g.peds.length); bad += g.cars.filter(c => !isFinite(c.x) || !isFinite(c.y)).length; if (g.busted > 0) bust = true; } return [ai, cops, peds, bad, bust];`);
+  check(gWorld[0] >= 10 && gWorld[1] >= 1 && gWorld[3] === 0, 'GFD: ten seconds in the city: traffic, the sheriff and people on the sidewalks, nothing breaks (traffic, sheriff, people, broken: ' + gWorld + ')');
   // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
   await js(`document.querySelector('[data-game="dope"]').click()`); await new Promise(r => setTimeout(r, 120));
   check(!(await js(`document.getElementById('gDom').hidden`)) && (await js(`document.getElementById('gCanvas').hidden`)) && /Day/.test(await js(`document.getElementById('gDom').textContent`)), 'Dope Run opens as buttons and a market, not the canvas');
