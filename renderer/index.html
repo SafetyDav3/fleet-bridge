@@ -66,7 +66,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .st span{flex:1 1 60px;text-align:center;padding:4px 2px;border-radius:10px;border:1px solid var(--ln);color:var(--mut)}
 .st .dn{color:var(--gn);border-color:rgba(126,224,138,.4)}
 .st .nw{color:var(--or);border-color:var(--or)}
-.bl{animation:blink .9s steps(2,jump-none) infinite}  /* on/off like a panel light: two changes a cycle, not sixty */
+.bl{}  /* was a blinking panel light; Dave hates blinking (2.9.3): every light holds steady now */
 .crew{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
 /* the helper list keeps the card its size: it scrolls, sits at the bottom (the working ones), and finished ones fade off the top */
 .rt{display:flex;flex-direction:column}.crew{flex:1;align-items:stretch}.crew .radar,.crew>svg{align-self:start}
@@ -133,7 +133,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .list{display:flex;flex-direction:column;gap:6px}
 .row{position:relative;display:grid;grid-template-columns:14px minmax(120px,1.1fr) minmax(140px,2fr) minmax(90px,1fr) 92px 110px 34px;gap:12px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px 10px 8px 12px;cursor:pointer;min-height:50px}
 .row.wait{border-color:var(--rd);box-shadow:0 0 18px rgba(255,91,79,.3)}.row.fin{opacity:.55}.row.stale{filter:saturate(.5)}
-.dot{width:12px;height:12px;border-radius:50%;background:var(--gn)}.dot.w{background:var(--rd);animation:blink .9s steps(2,jump-none) infinite}.dot.s{background:#f3c55a}.dot.d{background:var(--rd)}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--gn)}.dot.w{background:var(--rd)}.dot.s{background:#f3c55a}.dot.d{background:var(--rd)}
 .row .nm{font-weight:700;font-size:15px}.row .nm small{display:block;font-size:12px;color:var(--mut);font-weight:400}
 .row .sp{font-size:14px;color:var(--or);text-transform:none;letter-spacing:.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .sp.w{color:var(--rd)}
@@ -352,7 +352,6 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
    Bridge (a starship's LCARS bridge, the default) · Cockpit (a supercar's instrument cluster and HUD) ·
    Mission Control (a 1960s flight-control terminal) · Shop Floor (an andon board you read across the room) · Minimal */
 :root[data-theme=bridge][data-color=redalert]{--or:#ff7043;--li:#ff5252;--sk:#ffab91;--rd:#ff1744;--rdf:#c62828;--pn:#1a0707;--ln:#4a1616;--card:rgba(22,5,5,.86)}
-:root[data-theme=bridge][data-color=redalert] .hd .elb,:root[data-theme=bridge][data-color=redalert] .el{animation:redalert 1.6s steps(2,jump-none) infinite}
 @keyframes redalert{50%{filter:brightness(.55)}}
 
 :root[data-theme=cockpit]{--car:#ff2d2d;--carrgb:255 45 45;--car2:#ff5a52;--cardk:#8f0c0c;--carbtn:#d0201a;--rd:#ff3b30;--rdf:#d0201a}
@@ -454,14 +453,14 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 
 /* Mission Control: a CRT. Dark corners, dotted leaders, a bright bar, a cursor on the title, MASTER ALARM on a hold */
 :root[data-theme=mission] body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(120% 90% at 50% 45%,transparent 60%,rgba(0,0,0,.55) 100%)}
-:root[data-theme=mission] .hd h1::after{content:'';display:inline-block;width:.55em;height:.9em;margin-left:10px;vertical-align:-2px;background:var(--ph);box-shadow:0 0 10px rgb(var(--phrgb) / .8);animation:blink 1.1s steps(2,jump-none) infinite}
+:root[data-theme=mission] .hd h1::after{content:'';display:inline-block;width:.55em;height:.9em;margin-left:10px;vertical-align:-2px;background:var(--ph);box-shadow:0 0 10px rgb(var(--phrgb) / .8)}
 :root[data-theme=mission][data-motion=off] .hd h1::after{animation:none}
 :root[data-theme=mission] .hd h1{text-shadow:0 0 14px rgb(var(--phrgb) / .7)}
 .term .tk{display:flex;gap:6px;align-items:baseline}.term .tk::after{content:'';flex:1;border-bottom:1px dotted var(--ln);transform:translateY(-4px)}
 .term .tpb b{font-weight:400;color:var(--ph);text-shadow:0 0 8px rgb(var(--phrgb) / .9)}.term .tpb i{font-style:normal;color:var(--ln);text-shadow:none}
 .con.term{background:linear-gradient(var(--ph),var(--ph)) 0 0/14px 2px,linear-gradient(var(--ph),var(--ph)) 0 0/2px 14px,linear-gradient(var(--ph),var(--ph)) 100% 100%/14px 2px,linear-gradient(var(--ph),var(--ph)) 100% 100%/2px 14px,var(--card);background-repeat:no-repeat}
 .con.term.wait{border:3px double var(--rd);background:var(--card)}
-.term.wait .tt::after{content:'MASTER ALARM';flex:none;padding:0 8px;background:var(--rd);color:var(--bg);text-shadow:none;font-size:13px;letter-spacing:1px;animation:blink .9s steps(2,jump-none) infinite}
+.term.wait .tt::after{content:'MASTER ALARM';flex:none;padding:0 8px;background:var(--rd);color:var(--bg);text-shadow:none;font-size:13px;letter-spacing:1px}
 :root[data-motion=off] .term.wait .tt::after{animation:none}
 .con.term.fin{border-style:dashed}
 
@@ -474,7 +473,6 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=andon] .hd .clk span,:root[data-theme=andon] .hd .clk em{color:#c9cdd6}
 .board .bs{display:flex;align-items:center;gap:12px}
 .board .bs::before{content:'';flex:none;width:20px;height:20px;border-radius:50%;background:var(--st);box-shadow:0 0 0 4px color-mix(in srgb,var(--st) 25%,transparent),0 0 16px var(--st)}
-.board.wait .bs::before{animation:blink .9s steps(2,jump-none) infinite}
 :root[data-motion=off] .board.wait .bs::before{animation:none}
 .con.board.st-blk{border-left-color:transparent}
 .con.board.st-blk::after{content:'';position:absolute;left:0;top:0;bottom:0;width:16px;background:repeating-linear-gradient(-45deg,var(--s-blk) 0 10px,#16181d 10px 20px)}

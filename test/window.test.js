@@ -94,6 +94,8 @@ async function run() {
     await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, motion: true } })})`); await new Promise(r => setTimeout(r, 300));
     const n = await js(`document.getAnimations().filter(a => a.playState === 'running').length`);
     check(n > 0, 'with Windows reduce motion on and Motion on, the bridge still animates (' + n + ' running)');
+    const blink = await js(`document.getAnimations().filter(a => /blink|redalert/.test(a.animationName || '')).length`);
+    check(blink === 0, 'nothing blinks: every light holds steady (' + blink + ' blinking)');
     await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, motion: false } })})`); await new Promise(r => setTimeout(r, 300));
     check((await js(`document.getAnimations().filter(a => a.playState === 'running').length`)) === 0, 'Motion off stops every animation');
     await dbg.sendCommand('Emulation.setEmulatedMedia', { features: [] }); dbg.detach();
