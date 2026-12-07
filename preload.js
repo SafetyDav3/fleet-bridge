@@ -25,5 +25,5 @@ contextBridge.exposeInMainWorld('fleet', {
   sendReply: (id, text, how, choice) => ipcRenderer.invoke('send-reply', id, text, how, choice),
   setPower: until => ipcRenderer.send('set-power', until),
   powerHintNo: since => ipcRenderer.send('power-hint-no', since),
-  testPush: () => ipcRenderer.invoke('test-push'),
+  testPush: kind => ipcRenderer.invoke('test-push', kind),
 });

@@ -8,6 +8,10 @@ progress, an ETA countdown, the stages, a captain's log, and a red **Waiting on 
 Windows notification the moment a project needs an answer. Then you answer from Fleet, and the work carries on.
 No need to go back into the chat.
 
+- **One-tap decisions.** When Claude needs you to choose, it offers the options; tap one (five seconds to undo) and
+  Claude has your answer at its next check.
+- **Fleet on your phone.** The same fleet and the same one-tap answers, as an app on your phone's home screen. A phone
+  alert opens it at the project that needs you.
 - **Project screens.** Click a console to open its own screen: Status, Reply, Log and Alerts.
 - **Reply to Claude from Fleet.** Fleet saves your message where that project's Claude picks it up: at its next
   step when it is working, or at its next check-in when it is waiting on you. Fleet marks it "Claude has it" once it is
@@ -35,6 +39,19 @@ Then tell Fleet where your projects report (Options):
    "Remove from fleet"). The token is kept encrypted with Windows' own protection.
 2. **And/or a Google Drive folder** named `Fleet status` that Drive for desktop syncs to the PC. Projects that cannot
    reach GitHub post there through Google Drive.
+
+## Fleet on your phone
+
+Open **https://safetydav3.github.io/fleet-bridge/** on your phone (or use *Send the link to my phone* in Options), add
+it to the home screen, and sign in once: your status repo (`owner/name`) and a GitHub token for it. Make the token at
+GitHub > Settings > Developer settings > Fine-grained tokens: *Only select repositories*, your status repo, and
+*Contents: Read and write*, nothing else. The phone app is the files in `docs/`, served by GitHub Pages.
+
+- The token stays on the phone, encrypted in the browser's storage with a key the page can use but cannot read out,
+  and goes only to api.github.com (the page's content policy allows no other host). Your reports never touch any
+  other server. Anything else served from the same `github.io` address can reach that storage, so give the token
+  access to the status repo only.
+- Phone alerts (ntfy) open the phone app at the project that needs you, unless Options says to open the chat.
 
 ## How a project reports in (for Claude)
 
@@ -68,7 +85,21 @@ it honest: re-estimate when the plan changes, or Fleet shows it as Late); `eta_l
 [{name, state: done|now|todo}]; `workers` [{name, state: active|done}]; `log`; `changed`; `next`; `waiting` (empty, or
 exactly what you must do); `chat` (the claude.ai link to the conversation, for Open chat); `done` (true when finished:
 it fades out after 20 minutes); `usage` ("out") with `usage_resets` (ISO); and for replies, below, `listening`,
-`next_check` and `reply_seen`.
+`next_check` and `reply_seen`; and `decision`, below.
+
+### Decisions
+
+When Claude needs you to choose, it sets `waiting` (the question in words) and `decision`:
+
+```json
+"decision": { "q": "Which explode style?", "options": [
+  { "key": "A", "label": "Slider", "detail": "Drag to pull the bench apart", "recommended": true },
+  { "key": "B", "label": "Button", "detail": "One tap: together or apart" } ] }
+```
+
+2 to 6 options; `key` is short (A, B, C), `label` a few words, `detail` one line, at most one `recommended`. Fleet
+shows them as buttons on the console, in Reply and on the phone. A tap sends `"B: Button"` as a reply message with
+`"choice": "B"`; you can still type a note or a different answer.
 
 ### Replies
 
@@ -101,7 +132,9 @@ npm run dist    # build the Windows installer
 against a fake clock. `test/data.test.js` covers what keeps or deletes data: replies (every unread one kept), the
 startup tidy-up, the Drive tidy-up, saved settings, the saved sign-in, the update checksum and who may use the bridge,
 against a GitHub repo kept in memory. `test/window.test.js` opens the real window with hostile status files (nothing
-in a report ever runs as code) and checks the views, the project screens, the Reply box and Options.
+in a report ever runs as code) and checks the views, the project screens, the Reply box, decisions and Options.
+`test/phone.test.js` runs the phone app at a phone's size against a GitHub kept in memory: setup, the encrypted token,
+a decision answered with one tap and with Undo, a typed reply, hostile status files and a refused sign-in.
 
 Every push to `main` runs the tests on Windows. Releasing is a deliberate step: bump `version` in `package.json` and
 add its line under Versions. When that version has no release yet, the same job builds the installer and publishes
@@ -111,6 +144,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.0.0**: One-tap decisions: when Claude asks you to choose, tap an option, here or on your phone. And Fleet on your phone, from your home screen.
 - **1.10.0**: Replies sent close together are all kept until Claude reads them, and Fleet says plainly when it cannot reach your projects. Also: a start with GitHub down no longer forgets the alerts you closed; the Drive tidy-up only removes Drive's own duplicate copies; updates need a matching checksum; the windows only ever show Fleet's own pages; readable contrast in every theme; Supercar has its own words; settings are saved safely.
 - **1.9.4**: The away-team list fills all the height the console already has, down to the footer, and scrolls inside it; it never makes the console taller.
 - **1.9.3**: The radar no longer overlaps the away-team list. A long list keeps the card its size: it scrolls, shows the working helpers, and finished ones fade off the top.

@@ -18,7 +18,9 @@ const sha = t => crypto.createHash('sha1').update(t).digest('hex');
 const put = (p, text) => { repo[p] = { text, sha: sha(text) }; };
 const res = (status, body, raw) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null },
   json: async () => body, text: async () => (raw != null ? raw : JSON.stringify(body)) });
+const pushes = [];
 async function fakeFetch(url, o = {}) {
+  if (/^https:\/\/ntfy\.sh\//.test(String(url))) { pushes.push({ url: String(url), ...o }); return res(200, {}); }
   const m = String(url).match(/^https:\/\/api\.github\.com\/repos\/o\/r\/contents\/([^?]*)/);
   if (!m) return res(404, { message: 'Not Found' });
   if (refuseAll) return res(401, { message: 'Bad credentials' });
@@ -59,7 +61,7 @@ const childProcess = { ...require('child_process'),
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : r === 'child_process' ? childProcess : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') + `
-module.exports = { core, pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
+module.exports = { core, pushToPhone, pollOnce, driveDocs, replyRecord, checkInstaller, writeSafe, ownPage, api, settings: () => settings, setProjects: p => { projects = p; },
   acked: () => acked, setAcked: a => { acked = a; }, marked: () => marked, setMarked: m => { marked = m; }, tokenFile, resetToken: () => { token = ''; } };`;
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
@@ -125,6 +127,19 @@ const json = o => JSON.stringify(o, null, 2);
   ok(rec.messages[1].text === 'A: Slider. but make it blue' && rec.messages.length === 2, 'a choice can carry a note, and a change of mind is kept in order');
   r = await handlers['send-reply'](fleet, 'pick', '', '', 'C');
   ok(!r.ok && /no longer on offer/.test(r.error), 'a choice that is not offered is refused');
+
+  // ---- phone alerts: a tap opens the phone app at that project; a decision says so without its words ----
+  S.pushTopic = 'fleet-test-topic-123'; S.pushDetail = false; S.pushOpens = 'phone';
+  await M.pushToPhone(pick);
+  let ph = pushes.pop();
+  ok(ph.headers.Click === 'https://safetydav3.github.io/fleet-bridge/#pick' && /decision is waiting/.test(ph.body) && !/Slider/.test(ph.body), 'the alert opens the phone app at the project, and keeps the options on the PC');
+  S.pushDetail = true; await M.pushToPhone(pick); ph = pushes.pop();
+  ok(/A: Slider · B: Button/.test(ph.body), 'with detail on, the options go along');
+  S.pushOpens = 'chat'; S.pushDetail = false; await M.pushToPhone({ ...pick, chat: 'https://claude.ai/code/session_x' }); ph = pushes.pop();
+  ok(!ph.headers.Click, 'set to the chat, with detail off: no link at all');
+  r = await handlers['test-push'](fleet, 'phone'); ph = pushes.pop();
+  ok(r.ok && ph.headers.Click === 'https://safetydav3.github.io/fleet-bridge/#setup=o/r', 'Send the link to my phone opens the phone app ready to set up');
+  S.pushTopic = ''; S.pushOpens = 'phone';
 
   // ---- BUG-03: the Drive tidy-up removes only Drive's own duplicate copies ----
   for (const f of fs.readdirSync(autoDrive)) fs.unlinkSync(path.join(autoDrive, f));

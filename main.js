@@ -6,6 +6,8 @@ const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
+// The reply and decision rules live in docs/fleet-core.js, shared with the phone app, so the two always agree.
+const core = require('./docs/fleet-core.js');
 
 const DEFAULTS = {
   repo: '',            // your status repo, owner/name (private is fine); set it in Options
@@ -27,6 +29,8 @@ const DEFAULTS = {
   pushServer: 'https://ntfy.sh',
   pushAfterMinutes: 10, // send to the phone once an alert has been open this long
   pushDetail: false,    // include the request text and chat link in the phone alert
+  pushOpens: 'phone',   // a tap on a phone alert opens: 'phone' = the Fleet phone app at that project, 'chat' = the chat
+  phoneUrl: 'https://safetydav3.github.io/fleet-bridge/',   // the phone app (docs/ in this repo, on GitHub Pages)
   checkUpdates: true,   // look for a newer installer in the repo's releases
   openChatIn: 'app',    // 'app' = the Claude desktop app when it is installed, 'browser' = the default browser
   pollSeconds: 20,
@@ -429,9 +433,15 @@ async function openChat(url) {
 // only the project name: the request text and the chat link stay on this PC.
 async function pushToPhone(p) {
   const server = /^https:\/\/[^/\s]+$/.test(String(settings.pushServer)) ? settings.pushServer : DEFAULTS.pushServer;
-  const headers = { Title: ('Fleet: ' + (p.name || p.id) + ' is waiting on you').replace(/[^\x20-\x7e]/g, ''), Priority: 'high', Tags: 'pause_button' };
-  if (settings.pushDetail && chatOf(p)) headers.Click = chatOf(p);
-  const body = settings.pushDetail ? String(p.waiting).slice(0, 500) : 'Open Fleet or the chat to answer.';
+  const headers = { Title: (p.title || 'Fleet: ' + (p.name || p.id) + ' is waiting on you').replace(/[^\x20-\x7e]/g, ''), Priority: p.title ? 'default' : 'high', Tags: p.title ? 'iphone' : 'pause_button' };
+  const phone = /^https:\/\/[^\s]+\/$/.test(String(settings.phoneUrl)) ? settings.phoneUrl : DEFAULTS.phoneUrl;
+  // the phone link carries only the project's id; the chat link only with pushDetail on
+  if (p.link) headers.Click = p.link;
+  else if (settings.pushOpens !== 'chat' && /^[a-z0-9-]{1,60}$/.test(String(p.id))) headers.Click = phone + '#' + p.id;
+  else if (settings.pushDetail && chatOf(p)) headers.Click = chatOf(p);
+  const d = core.cleanDecision(p.decision);
+  const body = p.body || (settings.pushDetail ? String(p.waiting).slice(0, 500) + (d ? '\n' + d.options.map(core.choiceText).join(' · ') : '')
+    : d ? 'A decision is waiting: tap to choose.' : 'Open Fleet or the chat to answer.');
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await net.fetch(server + '/' + encodeURIComponent(settings.pushTopic), { method: 'POST', headers, body, signal: ctl.signal });
@@ -584,6 +594,8 @@ ipcHandle('set-settings', (_e, s) => {
   if (!['consoles', 'tiles', 'list'].includes(clean.view)) delete clean.view;
   if (!SOUNDS.includes(clean.soundName)) delete clean.soundName;
   if ('openChatIn' in clean && !['app', 'browser'].includes(clean.openChatIn)) delete clean.openChatIn;
+  if ('pushOpens' in clean && !['phone', 'chat'].includes(clean.pushOpens)) delete clean.pushOpens;
+  if ('phoneUrl' in clean && !/^https:\/\/[^\s]+\/$/.test(clean.phoneUrl)) delete clean.phoneUrl;
   if ('volume' in clean) clean.volume = Math.max(0, Math.min(100, Math.round(clean.volume)));
   if ('remindMinutes' in clean) clean.remindMinutes = Math.max(0, Math.min(240, Math.round(clean.remindMinutes)));
   if ('pushAfterMinutes' in clean) clean.pushAfterMinutes = Math.max(1, Math.min(240, Math.round(clean.pushAfterMinutes)));
@@ -628,8 +640,6 @@ ipcHandle('refresh', async () => {
 // (it says so with `listening` and `next_check`). For one that cannot (a plain chat), Fleet copies the text and opens
 // the chat so it can be pasted.
 function listening(p, now = Date.now()) { const t = Date.parse(p.next_check); return !!p.listening && !(t && t < now - 10 * 60000); }
-// The reply and decision rules live in docs/fleet-core.js, shared with the phone app, so the two always agree.
-const core = require('./docs/fleet-core.js');
 const replyRecord = core.replyRecord;
 const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 async function saveReplyGitHub(p, msg) {
@@ -717,8 +727,12 @@ ipcHandle('set-token', async (_e, t) => {
 });
 ipcHandle('chat-target', async () => { claudeSeen = 0; const ok = settings.openChatIn !== 'browser' && await hasClaudeApp(); return { app: ok, how: claudeHow, browser: settings.openChatIn === 'browser' }; });
 ipcHandle('sign-in-state', async () => { try { await getToken(); return { ok: true, how: signIn || 'signed in' }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
-ipcHandle('test-push', async () => { if (!settings.pushTopic) return { ok: false, error: 'Set a topic first.' };
-  try { await pushToPhone({ id: 'test', name: 'Fleet test', waiting: 'This is a test alert from Fleet.' }); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcHandle('test-push', async (_e, kind) => { if (!settings.pushTopic) return { ok: false, error: 'Set a topic first.' };
+  const phone = /^https:\/\/[^\s]+\/$/.test(String(settings.phoneUrl)) ? settings.phoneUrl : DEFAULTS.phoneUrl;
+  const msg = kind === 'phone'
+    ? { id: 'phone', name: 'Fleet phone app', title: 'Fleet on your phone', body: 'Tap to open Fleet, then Add to Home Screen and sign in.', link: phone + (/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo)) ? '#setup=' + settings.repo : '') }
+    : { id: 'test', name: 'Fleet test', waiting: 'This is a test alert from Fleet.' };
+  try { await pushToPhone(msg); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
 ipcOn('hide', () => win && win.hide());
 ipcOn('quit', () => { quitting = true; app.quit(); });
 
