@@ -290,7 +290,7 @@ async function run() {
   const tilt = await G(`g.tilt = 0; g.tilted = false; for (let i = 0; i < 3; i++) g.key('up', true); return g.tilted;`);
   check(tilt === true, 'pinball: three quick nudges tilt the table');
   // First Week at Gerarden: every person and machine can be walked to, and a robot plays the whole week through the real game
-  await js(`localStorage.removeItem('fleet-rpg'); document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="rpg"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
+  await js(`['fleet-rpg', 'fleet-rpg-1', 'fleet-rpg-2', 'fleet-rpg-3'].forEach(k => localStorage.removeItem(k)); document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="rpg"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
   const reach = await G(`const Wd = g._world, open = (x, y) => Wd.fl[y] && Wd.fl[y][x] !== undefined && Wd.fl[y][x] !== '#' && !Wd.occ[y][x];
     const seen = new Set(), q = [[6, 7]]; seen.add('6,7'); while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && open(x + dx, y + dy)) { seen.add(k); q.push([x + dx, y + dy]); } } }
     const bad = []; const adj = (x0, y0, x1, y1) => { for (let x = x0 - 1; x <= x1 + 1; x++) for (let y = y0 - 1; y <= y1 + 1; y++) if (seen.has(x + ',' + y)) return true; return false; };
@@ -318,8 +318,29 @@ async function run() {
     }
     return [g.over, g.day, g.lvl, g.score, log.join('; '), guard, (g._step() || {}).goal, g.mini && g.mini.type, g.mini && g.mini.phase, g.foes.length, !!g.dlg];`);
   check(week[0] === true && week[1] === 4 && week[2] >= 3, 'RPG: a robot plays Monday to Friday through the real game: talks, PPE, saw, Daisy, weld, fights and the boss (' + week + ')');
-  const rpgsave = await js(`(() => { const s = localStorage.getItem('fleet-rpg'); return s; })()`);
-  check(rpgsave === null, 'RPG: finishing the week clears the save, so the next game starts on Monday');
+  const rpgsave = await js(`(() => { const v = JSON.parse(localStorage.getItem('fleet-rpg-1') || 'null'); return v && v.done === true && v.score > 0; })()`);
+  check(rpgsave === true, 'RPG: finishing the week marks the slot complete with its score');
+  // saves: a slot keeps the exact spot, the task, the pests still around; loading it puts you back there
+  await js(`['fleet-rpg-1', 'fleet-rpg-2', 'fleet-rpg-3'].forEach(k => localStorage.removeItem(k)); document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="rpg"]').click()`);
+  const slots = await G(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' })); return g.slot;`);
+  check(slots === 1, 'RPG: the title screen picks between three save slots');
+  await press(' '); await new Promise(r => setTimeout(r, 50));
+  const saved = await G(`g.day = 1; g.step = 4; g.lvl = 3; g.bolts = 11; g.items = ['PPE', 'Broom']; g.p.x = 600; g.p.y = 500; g.foes = [{ id: 99, kind: 'bolt', x: 1700, y: 700, hp: 1, max: 1, vx: 0, vy: 0, t: 0, cool: 1, hurt: 0, dir: 0 }]; g.gold = [2];
+    g.saveClock = 9; window.FleetGames._step(0.016); const v = JSON.parse(localStorage.getItem('fleet-rpg-2')); return [v.day, v.step, v.lvl, v.bolts, v.px, v.foes.length, v.gold.length, !localStorage.getItem('fleet-rpg-1')];`);
+  check(saved.join() === '1,4,3,11,600,1,1,true', 'RPG: it autosaves into the chosen slot: day, task, level, bolts, spot, pests, gussets (' + saved + ')');
+  await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="rpg"]').click()`);
+  const loaded = await G(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); return [g.slot, g.day, g.step, g.lvl, g.bolts, Math.round(g.p.x), g.foes.length, g.gold.length];`);
+  check(loaded.join() === '1,1,4,3,11,600,1,1', 'RPG: Space on the title continues the latest slot exactly where it was (' + loaded + ')');
+  const faint = await G(`g.dlg = null; g.menu = null; g.mini = null; const st0 = g.step, d0 = g.day; g.bolts = 9; g.energy = 0; g.faint = .01; window.FleetGames._step(.05); return [g.step === st0, g.day === d0, g.energy > 5, Math.floor(g.p.x / 32), g.bolts];`);
+  check(faint[0] && faint[1] && faint[2] && faint[3] === 2 && faint[4] === 4, 'RPG: running out of energy sends you for coffee, keeps your progress, costs a few bolts (' + faint + ')');
+  const vend = await G(`g.bolts = 30; g.up = { bar: 0, gloves: 0, boots: 0 }; g.menu = { i: 0 }; const e0 = (6 + 2 * g.lvl); g.key('action', true); g.key('down', true); g.key('action', true); g.key('down', true); g.key('action', true); const r = [g.up.bar, g.up.gloves, g.up.boots, g.bolts]; g.menu = null; return r;`);
+  check(vend.join() === '1,0,1,3', 'RPG: the vending machine sells upgrades for bolts and refuses what you cannot afford (' + vend + ')');
+  // doors: walking at a door a little off-centre slides you through instead of sticking
+  const doors = await G(`const tries = [[6 * 32 + 4, 7.6 * 32, 'down', 10.6 * 32], [6 * 32 - 6, 7.6 * 32, 'down', 10.6 * 32], [6 * 32 + 26, 7.6 * 32, 'down', 10.6 * 32]]; const out = [];
+    for (const [x, y, dir, goal] of tries) { g.p.x = x; g.p.y = y; g.dlg = null; g.menu = null; g.foes = []; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })); for (let i = 0; i < 120 && g.p.y < goal; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); } window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' })); out.push(g.p.y >= goal); }
+    g.p.x = 39 * 32; g.p.y = 11.9 * 32 + 8; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); for (let i = 0; i < 120 && g.p.x < 42 * 32; i++) window.FleetGames._step(1 / 60); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' })); out.push(g.p.x >= 42 * 32 || [Math.round(g.p.x), Math.round(g.p.y), !!g.dlg, !!g.mini, !!g.menu, g.faint, !!g.dayEnd].join('/'));
+    return out;`);
+  check(doors.every(Boolean), 'RPG: walking at a door off-centre slides you through: office door three ways, the side door to the yard (' + doors + ')');
   // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
   await js(`document.querySelector('[data-game="dope"]').click()`); await new Promise(r => setTimeout(r, 120));
   check(!(await js(`document.getElementById('gDom').hidden`)) && (await js(`document.getElementById('gCanvas').hidden`)) && /Day/.test(await js(`document.getElementById('gDom').textContent`)), 'Dope Run opens as buttons and a market, not the canvas');

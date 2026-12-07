@@ -151,6 +151,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.6.0**: First Week at Gerarden: three save slots that autosave where you stand, wider doors you slide through, a minimap, Space hints, a vending machine, six hidden Golden Gussets.
 - **2.5.0**: New game: First Week at Gerarden, a top-down RPG in the real shop with the real crew. Monday to Friday: broom, saw, Daisy, weld, ship it.
 - **2.4.1**: Pinball rebuilt so it plays properly: real flipper hits, a narrower drain, slingshots, outlanes and a one-way gate on the launch lane.
 - **2.4.0**: Every game plays better: sound effects (M to mute), title and pause screens, score pop-ups; new levels, enemies, power-ups and bosses across all seven games.
