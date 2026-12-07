@@ -388,7 +388,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .term .ts{white-space:nowrap}.term .ts-r{color:var(--rd)}.term .ts-y{color:var(--mut)}
 .term .tr{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px}.term .tk{color:var(--mut)}.term .tv{overflow-wrap:anywhere;text-transform:none}
 .term .tv .eta{display:inline;font:inherit;color:inherit}.term .tv .etasub{display:inline;margin-left:10px;color:var(--mut)}
-.term .tb{letter-spacing:1px}.term .log{margin:6px 0 0;background:transparent;border-left:2px solid var(--ln);text-transform:none}
+.term .tpb{letter-spacing:1px}.term .log{margin:6px 0 0;background:transparent;border-left:2px solid var(--ln);text-transform:none}
 .term .cur{display:inline-block;width:.62em;height:1.05em;margin-left:6px;vertical-align:-3px;background:var(--ph)}
 .term .ft.w,.term .upd,.term .dec{text-transform:none}
 
@@ -431,6 +431,72 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=mission] .con.fin,:root[data-theme=mission] .tile.fin,:root[data-theme=mission] .row.fin{opacity:1;filter:none}
 :root[data-theme=andon] #deck1 b,:root[data-theme=andon] #deck2 b{background:var(--pn);color:var(--ink);border:1px solid var(--ln)}
 :root[data-theme=mission] #deck1 b,:root[data-theme=mission] #deck2 b{background:transparent;color:var(--ph);border:1px solid var(--ph);border-radius:0}
+
+/* ================= 2.8: each theme pushed further, still only CSS (no pictures, no new fonts) ================= */
+/* Bridge: LCARS code numbers in the empty sidebar block, and segmented end caps on the header bar */
+.side .lc{font:700 13px/1 Antonio,sans-serif;letter-spacing:1.5px;padding:8px}
+:root[data-theme=bridge] .hd .bar{position:relative;padding-right:150px}
+:root[data-theme=bridge] .hd .bar::after{content:'';position:absolute;right:0;top:0;bottom:0;width:130px;background:linear-gradient(90deg,var(--bg) 0 6px,var(--or) 6px 54px,var(--bg) 54px 60px,var(--sk) 60px 92px,var(--bg) 92px 98px,var(--li) 98px)}
+:root[data-theme=bridge] .hd .elb{position:relative}
+:root[data-theme=bridge] .hd .elb::after{content:'LCARS 47';position:absolute;right:12px;bottom:8px;font:700 12px/1 Antonio,sans-serif;letter-spacing:1.5px;color:var(--bg)}
+:root[data-theme=bridge] .sg.on{box-shadow:0 0 8px color-mix(in srgb,var(--or) 55%,transparent)}
+:root[data-theme=bridge] .ttl{text-shadow:0 0 18px color-mix(in srgb,var(--or) 35%,transparent)}
+:root[data-theme=bridge][data-color=daylight] .ttl,:root[data-theme=bridge][data-color=daylight] .sg.on{text-shadow:none;box-shadow:none}
+@media(max-width:760px){:root[data-theme=bridge] .hd .bar{padding-right:16px}:root[data-theme=bridge] .hd .bar::after,:root[data-theme=bridge] .hd .elb::after{display:none}}
+
+/* Cockpit: a chequered flag on finished cars, a glowing needle and redline, a HUD title */
+:root[data-theme=cockpit] .con.car.fin{background-image:conic-gradient(#e9f6ff 25%,#0b0b0d 0 50%,#e9f6ff 0 75%,#0b0b0d 0),radial-gradient(130% 120% at 12% 0%,#1c1c21 0,#0b0b0d 62%);background-size:14px 14px,auto;background-repeat:repeat-x,no-repeat;background-position:0 0,0 0;padding-top:28px}
+:root[data-theme=cockpit] .gauge .ndl{filter:drop-shadow(0 0 3px rgb(var(--carrgb)))}
+:root[data-theme=cockpit] .gauge .val{filter:drop-shadow(0 0 5px rgb(var(--carrgb) / .8))}
+:root[data-theme=cockpit] .car .ttl{text-shadow:0 0 16px rgb(var(--carrgb) / .45)}
+:root[data-theme=cockpit] .hd .bar h1{background:linear-gradient(180deg,#fff 30%,#b9c4cc);-webkit-background-clip:text;background-clip:text;color:transparent}
+:root[data-theme=cockpit] .hd .clk b{text-shadow:0 0 12px rgb(var(--carrgb) / .7)}
+
+/* Mission Control: a CRT. Dark corners, dotted leaders, a bright bar, a cursor on the title, MASTER ALARM on a hold */
+:root[data-theme=mission] body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(120% 90% at 50% 45%,transparent 60%,rgba(0,0,0,.55) 100%)}
+:root[data-theme=mission] .hd h1::after{content:'';display:inline-block;width:.55em;height:.9em;margin-left:10px;vertical-align:-2px;background:var(--ph);box-shadow:0 0 10px rgb(var(--phrgb) / .8);animation:blink 1.1s steps(2,jump-none) infinite}
+:root[data-theme=mission][data-motion=off] .hd h1::after{animation:none}
+:root[data-theme=mission] .hd h1{text-shadow:0 0 14px rgb(var(--phrgb) / .7)}
+.term .tk{display:flex;gap:6px;align-items:baseline}.term .tk::after{content:'';flex:1;border-bottom:1px dotted var(--ln);transform:translateY(-4px)}
+.term .tpb b{font-weight:400;color:var(--ph);text-shadow:0 0 8px rgb(var(--phrgb) / .9)}.term .tpb i{font-style:normal;color:var(--ln);text-shadow:none}
+.con.term{background:linear-gradient(var(--ph),var(--ph)) 0 0/14px 2px,linear-gradient(var(--ph),var(--ph)) 0 0/2px 14px,linear-gradient(var(--ph),var(--ph)) 100% 100%/14px 2px,linear-gradient(var(--ph),var(--ph)) 100% 100%/2px 14px,var(--card);background-repeat:no-repeat}
+.con.term.wait{border:3px double var(--rd);background:var(--card)}
+.term.wait .tt::after{content:'MASTER ALARM';flex:none;padding:0 8px;background:var(--rd);color:var(--bg);text-shadow:none;font-size:13px;letter-spacing:1px;animation:blink .9s steps(2,jump-none) infinite}
+:root[data-motion=off] .term.wait .tt::after{animation:none}
+.con.term.fin{border-style:dashed}
+
+/* Shop Floor: a real andon. Hazard tape under the header, an LED clock, a beacon by every state, tape on the edge of a job nobody is on */
+:root[data-theme=andon] .hd{position:relative;padding-bottom:16px}
+:root[data-theme=andon] .hd::after{content:'';position:absolute;left:0;right:0;bottom:0;height:8px;border-radius:4px;background:repeating-linear-gradient(-45deg,#ffb020 0 14px,#16181d 14px 28px)}
+:root[data-theme=andon] .hd .bar{font-weight:900;letter-spacing:-.3px}
+:root[data-theme=andon] .hd .clk{background:#050505;border:2px solid #2b2f38}
+:root[data-theme=andon] .hd .clk b{font-family:'JetBrains Mono',Consolas,monospace;color:#ffb020;text-shadow:0 0 10px rgba(255,176,32,.6);font-size:28px}
+:root[data-theme=andon] .hd .clk span,:root[data-theme=andon] .hd .clk em{color:#c9cdd6}
+.board .bs{display:flex;align-items:center;gap:12px}
+.board .bs::before{content:'';flex:none;width:20px;height:20px;border-radius:50%;background:var(--st);box-shadow:0 0 0 4px color-mix(in srgb,var(--st) 25%,transparent),0 0 16px var(--st)}
+.board.wait .bs::before{animation:blink .9s steps(2,jump-none) infinite}
+:root[data-motion=off] .board.wait .bs::before{animation:none}
+.con.board.st-blk{border-left-color:transparent}
+.con.board.st-blk::after{content:'';position:absolute;left:0;top:0;bottom:0;width:16px;background:repeating-linear-gradient(-45deg,var(--s-blk) 0 10px,#16181d 10px 20px)}
+.board .bbar{position:relative;height:14px;border-radius:4px}
+.board .bbar::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--card) calc(10% - 2px) 10%)}
+.board .bpct{text-shadow:0 0 24px color-mix(in srgb,var(--st) 35%,transparent)}
+:root[data-theme=andon][data-color=light] .board .bpct{text-shadow:none}
+:root[data-theme=andon][data-color=light] .con.board{box-shadow:0 1px 2px rgba(17,19,23,.08),0 6px 18px rgba(17,19,23,.06)}
+
+/* Minimal: quiet. A plain header, no coloured clock block, soft depth, a thin bar */
+:root[data-theme=minimal] .hd .bar{background:transparent;border:0;border-bottom:1px solid var(--ln);border-radius:0;padding:0 4px;font-weight:750;letter-spacing:-.5px}
+:root[data-theme=minimal] .hd .clk,:root[data-theme=minimal][data-color=light] .hd .clk{background:transparent;color:var(--ink);border-bottom:1px solid var(--ln);border-radius:0}
+:root[data-theme=minimal] .hd .clk span,:root[data-theme=minimal] .hd .clk em{color:var(--mut);opacity:1}
+.con.plain{box-shadow:0 1px 2px rgba(0,0,0,.25),0 10px 30px -12px rgba(0,0,0,.45);transition:border-color .15s}
+.con.plain:hover{border-color:color-mix(in srgb,var(--sk) 45%,var(--ln))}
+:root[data-theme=minimal][data-color=light] .con.plain{box-shadow:0 1px 2px rgba(22,24,29,.06),0 10px 30px -14px rgba(22,24,29,.18)}
+.plain .pst{letter-spacing:-.3px}
+.plain .pbar{height:4px;border-radius:2px}.plain .pbar i{border-radius:2px}
+.con.plain.wait{border:1px solid var(--ln);box-shadow:inset 4px 0 0 var(--rd),0 1px 2px rgba(0,0,0,.25),0 10px 30px -12px rgba(0,0,0,.45)}
+/* the plain themes use one plain font everywhere: no LCARS capitals leaking in from the bridge */
+:root[data-theme=andon] :is(.pop,.ob,#alert .ab,#alert .ax,.opt em,.x,.more),:root[data-theme=minimal] :is(.pop,.ob,#alert .ab,#alert .ax,.opt em,.x,.more){font-family:system-ui,'Segoe UI',sans-serif;text-transform:none;letter-spacing:0}
+:root[data-theme=minimal] .deck span{display:none}
 /* ---- the waiting games ---- */
 #games{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;gap:14px;padding:18px max(2vw,14px);background:var(--bg);text-transform:none;letter-spacing:0}
 #games[hidden],#games [hidden]{display:none!important}
@@ -488,7 +554,7 @@ html.gaming body{overflow:hidden}
 <div class="wrap">
   <header class="hd">
     <div class="elb"></div>
-    <div class="bar"><h1 id="ttl">Fleet // Bridge status</h1> <small id="cnt">Connecting to subspace relay…</small></div>
+    <div class="bar"><h1 id="ttl">Fleet // Bridge status</h1> <small id="cnt">Connecting…</small></div>
     <div class="clk"><b id="clk">--:--</b><span id="sdt">Stardate</span><em id="bld"></em></div>
   </header>
   <nav class="tbar" aria-label="Views and tools">
@@ -503,7 +569,7 @@ html.gaming body{overflow:hidden}
   <p id="note"></p>
   <div id="decks">
     <h2 class="deck" id="deck1"><b>Claude Code</b><span>Engineering decks</span></h2>
-    <div class="grid" id="grid"><div class="empty">Opening hailing frequencies…</div></div>
+    <div class="grid" id="grid"><div class="empty">Loading…</div></div>
     <h2 class="deck" id="deck2"><b>Chats and projects</b><span>Science and operations</span></h2>
     <div class="grid" id="grid2"></div>
   </div>

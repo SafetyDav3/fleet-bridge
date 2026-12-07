@@ -77,6 +77,17 @@ async function run() {
   await js(`document.getElementById('backBtn').click()`); await new Promise(r => setTimeout(r, 150));
   await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'cockpit' } })})`); await new Promise(r => setTimeout(r, 200));
   check((await js('document.documentElement.dataset.theme')) === 'cockpit' && (await js('document.getElementById("ttl").textContent')) === 'Fleet // Cockpit', 'the Cockpit theme applies');
+  { // each theme speaks its own words: no warp core or stardate outside the bridge
+    const words = async () => js(`[...document.querySelectorAll('#tools .btn,.tbar .chip,#sdt,#backBtn')].map(e=>e.textContent).join('|')`);
+    for (const th of ['cockpit', 'mission', 'andon', 'minimal']) {
+      await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'THEME' } })})`.replace('THEME', th)); await new Promise(r => setTimeout(r, 120)); await js('void 0');
+      await new Promise(r => setTimeout(r, 1100));
+      const w = await words();
+      check(!/warp|stardate/i.test(w), th + ' has no bridge words (' + w.slice(0, 120) + ')');
+    }
+    await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 1100));
+    check(/Warp core/.test(await words()) && /Stardate/.test(await words()), 'the bridge keeps its warp core and stardate');
+  }
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
 
   // an unchanged update keeps nodes and focus

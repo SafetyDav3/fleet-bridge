@@ -12,11 +12,19 @@ const gone=p=>isDone(p)&&(Date.now()-(Date.parse(p.updated)||0))/60000>FADE_MIN;
 let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, powerSet=false, justUpdated=null, sound=true;
 const powerOut=()=>!!(power&&power.until>Date.now());
 // The words follow the theme: a starship bridge, a supercar's pit wall, a flight-control room, the shop floor, or plain.
-const WORDS={bridge:{status:'Bridge status',eta:'Warp to live',log:"Captain's log",crew:'Away team',none:'No away team deployed',deck1:'Engineering decks',deck2:'Science and operations',title:'Fleet // Bridge status'},
- cockpit:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit'},
- mission:{status:'Mission status',eta:'T-minus',log:'Flight log',crew:'Flight crew',none:'No crew on console',deck1:'Flight',deck2:'Ground',title:'Fleet // Mission Control'},
- andon:{status:'Status',eta:'Done by',log:'Notes',crew:'Crew',none:'Nobody on it',deck1:'Shop floor',deck2:'Office',title:'Fleet // Shop Floor'},
- minimal:{status:'Status',eta:'Due',log:'Log',crew:'Helpers',none:'No helpers',deck1:'Claude Code',deck2:'Chats and projects',title:'Fleet'}};
+const WORDS={bridge:{status:'Bridge status',eta:'Warp to live',log:"Captain's log",crew:'Away team',none:'No away team deployed',deck1:'Engineering decks',deck2:'Science and operations',title:'Fleet // Bridge status',
+   power:'Warp core',tag:'Yellow alert',off:'Warp core offline',head:'Dilithium depleted',back:'Warp power in',body:'Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.',hold:'Fleet holds the fleet on reserve power and tells you when it is back.',quiet:'All consoles went quiet at',all:'All consoles',cards:'Consoles'},
+ cockpit:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit',
+   power:'Fuel',tag:'Box box',off:'Out of fuel',head:'Running on fumes',back:'Refuelled in',body:'Claude usage is used up. Every car is parked in the pits; nothing is lost, and each one rolls back out when the tank fills.',hold:'Fleet parks every car and tells you when the tank is full again.',quiet:'Every car went quiet at',all:'All cars',cards:'Gauges'},
+ mission:{status:'Mission status',eta:'T-minus',log:'Flight log',crew:'Flight crew',none:'No crew on console',deck1:'Flight',deck2:'Ground',title:'Fleet // Mission Control',
+   power:'Power',tag:'Hold',off:'Count on hold',head:'Power budget spent',back:'Count resumes in',body:'Claude usage is used up. Every flight is holding; nothing is lost, and the count picks up when power is back.',hold:'Fleet holds the count and calls it when power is back.',quiet:'Every console went quiet at',all:'All consoles',cards:'Consoles'},
+ andon:{status:'Status',eta:'Done by',log:'Notes',crew:'Crew',none:'Nobody on it',deck1:'Shop floor',deck2:'Office',title:'Fleet // Shop Floor',
+   power:'Usage',tag:'Line down',off:'Out of Claude usage',head:'Waiting on usage',back:'Back up in',body:'Claude usage is used up. Every job is parked where it stopped; nothing is lost, and work picks up when usage comes back.',hold:'Fleet parks the jobs and tells you when usage is back.',quiet:'Everything went quiet at',all:'All jobs',cards:'Board'},
+ minimal:{status:'Status',eta:'Due',log:'Log',crew:'Helpers',none:'No helpers',deck1:'Claude Code',deck2:'Chats and projects',title:'Fleet',
+   power:'Usage',tag:'Paused',off:'Out of Claude usage',head:'Out of usage',back:'Back in',body:'Claude usage is used up. Nothing is lost; every project picks up where it stopped when usage comes back.',hold:'Fleet waits and tells you when usage is back.',quiet:'Everything went quiet at',all:'All projects',cards:'Cards'}};
+// The second line of the clock: a stardate on the bridge, plain words elsewhere.
+function clockLine(n){const d=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+  return theme==='bridge'?'Stardate '+stardate():theme==='cockpit'?d.toUpperCase():theme==='mission'?'Day '+String(Math.floor((n-new Date(n.getFullYear(),0,1))/864e5)+1).padStart(3,'0')+' · UTC '+String(n.getUTCHours()).padStart(2,'0')+':'+String(n.getUTCMinutes()).padStart(2,'0'):d}
 const wd=k=>(WORDS[theme]||WORDS.bridge)[k];
 const isCode=p=>p.kind==='code'||(p.kind!=='chat'&&/^https:\/\/claude\.ai\/code\//.test(String(p.chat||'')));
 const chatOf=p=>typeof p.chat==='string'&&/^https:\/\/claude\.ai\//.test(p.chat)?p.chat:'';
@@ -142,7 +150,7 @@ function term(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),n=Math.rou
   return '<section class="con term'+conCls(p)+'" data-id="'+esc(p.id)+'">'+cbtns(p)+
    '<div class="tt"><b>&gt; '+esc(p.name||p.id)+'</b><span class="ts ts-'+lc+'">['+lw+']</span></div>'+
    row('STEP',esc(p.step||'Standing by')+(isWait(p)||isDone(p)?'':'<i class="cur bl" aria-hidden="true"></i>'))+
-   row('PROGRESS','<span class="tb">['+'#'.repeat(n)+'-'.repeat(20-n)+']</span> '+pct+'%')+
+   row('PROGRESS','<span class="tpb">[<b>'+'#'.repeat(n)+'</b><i>'+'-'.repeat(20-n)+'</i>]</span> '+pct+'%')+
    row(isDone(p)?'STATUS':esc(String(p.eta_label||wd('eta')).toUpperCase()),isDone(p)?'COMPLETE':etaHTML(p).replace(/<div/g,'<span').replace(/<\/div>/g,'</span>'))+
    (st.length?row('STAGES',st.map(x=>(x.state==='done'?'[x]':x.state==='now'?'[&gt;]':'[ ]')+' '+esc(x.name)).join(' &nbsp;')):'')+
    (ws.length?row('CREW',ws.map(w=>esc(w.name)+(w.state==='done'?'':' *')).join(', ')):'')+
@@ -198,7 +206,7 @@ function card(p){
     '<button class="pl '+linkCls+'" data-d="link">'+linkLbl+'</button>'+
     (wait?'<button class="pl r bl" data-d="wait">INPUT REQ</button>':'')+
     ((history[p.id]||[]).length>1?'<button class="pl c" data-d="hist">LOG '+history[p.id].length+'</button>':'')+
-    (p.code?'<button class="pl a fill" data-d="code">'+esc(p.code)+'</button>':'<div class="pl a fill" aria-hidden="true"></div>')+
+    (p.code?'<button class="pl a fill" data-d="code">'+esc(p.code)+'</button>':'<div class="pl a fill lc" aria-hidden="true"><span>'+String(hash(p.id)%90+10)+'-'+String(hash(p.id+'.')%9000+1000)+'</span></div>')+
    '</div>'+
    '<div class="main">'+
     '<div class="top"><div><div class="sub">'+esc(p.name||p.id)+' // '+wd('status')+'</div><div class="ttl">'+esc(p.step||'Standing by')+'</div></div>'+
@@ -268,20 +276,20 @@ let powerHidden=false;
 function showPower(){const el=$('power');
   const keep=$('pwAt')&&$('pwAt').value;
   if(powerOut()&&!powerSet){const u=new Date(power.until),left=power.until-Date.now(),total=Math.max(1,power.until-(power.since||power.until-3*36e5)),f=Math.max(0,Math.min(1,1-left/total));
-    if(powerHidden){el.className='warp slim on';el.innerHTML='<span class="k"><b class="bl">Yellow alert</b> // Warp core offline</span><span>Warp power in <b class="eta" data-eta="'+power.until+'"></b> at '+esc(hm(u))+'</span><button class="chip" data-pw-show>Show</button>';el.__ask='';return}
+    if(powerHidden){el.className='warp slim on';el.innerHTML='<span class="k"><b class="bl">'+wd('tag')+'</b> // '+wd('off')+'</span><span>'+wd('back')+' <b class="eta" data-eta="'+power.until+'"></b> at '+esc(hm(u))+'</span><button class="chip" data-pw-show>Show</button>';el.__ask='';return}
     el.className='warp on';el.style.setProperty('--charge',f.toFixed(3));
     el.innerHTML='<div class="core">'+CRYSTAL+'<span>'+Math.round(f*100)+'%</span></div>'+
-     '<div class="wtx"><div class="k"><b class="bl">Yellow alert</b> // Warp core offline</div><div class="h">Dilithium depleted</div>'+
-     '<div class="s">Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.</div></div>'+
-     '<div class="wcd"><div class="k">Warp power in</div><div class="eta" data-eta="'+power.until+'"></div><div class="s">at '+esc(hm(u))+(u.toDateString()!==new Date().toDateString()?' '+esc(u.toLocaleDateString([],{weekday:'short'})):'')+'</div>'+
+     '<div class="wtx"><div class="k"><b class="bl">'+wd('tag')+'</b> // '+wd('off')+'</div><div class="h">'+wd('head')+'</div>'+
+     '<div class="s">'+wd('body')+'</div></div>'+
+     '<div class="wcd"><div class="k">'+wd('back')+'</div><div class="eta" data-eta="'+power.until+'"></div><div class="s">at '+esc(hm(u))+(u.toDateString()!==new Date().toDateString()?' '+esc(u.toLocaleDateString([],{weekday:'short'})):'')+'</div>'+
      '<div class="wb"><button class="chip" data-pw-edit>Change time</button><button class="chip" data-pw-clear>Power is back</button></div></div><button class="wx" data-pw-hide title="Fold this to one line" aria-label="Fold">✕</button>';
   }else if(powerSet||powerHint){
     if(el.classList.contains('ask')&&el.__ask===(powerSet?'set':'hint'))return;   // already asking: leave what is being typed alone
     el.__ask=powerSet?'set':'hint';
     const est=estimateReset();
     el.className='warp ask on';
-    el.innerHTML='<div class="wtx"><div class="k">'+(powerHint?'All consoles went quiet at '+esc(hm(new Date(powerHint.since))):'Warp core')+'</div><div class="h">'+(powerHint?'Out of Claude usage?':'When does your usage reset?')+'</div>'+
-     '<div class="s">'+(est?'Filled in from when your projects started this usage window: '+esc(hm(new Date(est)))+'. If Claude showed a different time, change it. ':'Set the reset time Claude showed you. ')+'Fleet holds the fleet on reserve power and tells you when it is back.</div></div>'+
+    el.innerHTML='<div class="wtx"><div class="k">'+(powerHint?wd('quiet')+' '+esc(hm(new Date(powerHint.since))):wd('power'))+'</div><div class="h">'+(powerHint?'Out of Claude usage?':'When does your usage reset?')+'</div>'+
+     '<div class="s">'+(est?'Filled in from when your projects started this usage window: '+esc(hm(new Date(est)))+'. If Claude showed a different time, change it. ':'Set the reset time Claude showed you. ')+wd('hold')+'</div></div>'+
      '<div class="wset"><div class="wb">'+[1,2,3,5].map(h=>'<button class="chip" data-pw-in="'+h+'">In '+h+' h</button>').join('')+'</div>'+
      '<div class="wb"><label>At <input type="time" id="pwAt"></label><button class="chip go" data-pw-at>Set</button><button class="chip" data-pw-no>'+(powerHint&&!powerSet?'No, still running':'Cancel')+'</button></div></div>';
     $('pwAt').value=keep||(est?hhmm(est):'');
@@ -325,7 +333,7 @@ function render(){
   hiddenBar();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
   const db=$('denseBtn');if(db){db.setAttribute('aria-pressed',String(dense));db.hidden=view!=='consoles'}
-  $('ttl').textContent=wd('title');$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
+  $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
     const txt=wd('log')+': '+(p.log||'No entries.');
@@ -443,7 +451,7 @@ $('decks').addEventListener('scroll',e=>{if(e.target.matches&&e.target.matches('
 function tick(){
   document.querySelectorAll('[data-ago]').forEach(e=>{const t=ago(Date.now()-Number(e.dataset.ago));if(e.textContent!==t)e.textContent=t});
   document.querySelectorAll('[data-cd]').forEach(e=>{e.textContent=String(Math.max(0,Math.ceil((Number(e.dataset.cd)-Date.now())/1000)))});
-  const n=new Date();$('clk').textContent=hm(n);$('sdt').textContent='Stardate '+stardate();
+  const n=new Date();$('clk').textContent=hm(n);$('sdt').textContent=clockLine(n);
   // Ahead of the ETA: a countdown. Past it: LATE and by how much, and the line under it says why, so a stale
   // estimate reads as stale instead of a timer counting up for hours.
   document.querySelectorAll('.eta[data-eta]').forEach(e=>{const t=Number(e.dataset.eta);if(!t){e.textContent='--:--';return}let x=Math.round((t-Date.now())/1000);const late=x<0;x=Math.abs(x);
