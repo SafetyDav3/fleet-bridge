@@ -238,6 +238,9 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 @container (min-width:860px){.radar{width:120px;height:120px}}
 @media(max-width:600px){.radar{width:72px;height:72px}}
 @keyframes sweep{to{transform:rotate(360deg)}}
+/* radar contacts: bright and a touch big as the sweep crosses them, then fading to a dim echo until the next pass */
+.radar .bp{transform-box:fill-box;transform-origin:center;animation:ping 3s linear infinite}
+@keyframes ping{0%{opacity:1;transform:scale(1.45)}6%{opacity:1;transform:scale(1)}75%,100%{opacity:.22;transform:scale(1)}}
 @keyframes pulse{50%{filter:brightness(1.35)}}
 @keyframes glow{50%{box-shadow:0 0 0 3px rgba(255,91,79,.5),0 0 60px rgba(255,91,79,.6)}}
 @media(max-width:600px){.hd{grid-template-columns:40px 1fr}.hd .clk{grid-column:1/-1;border-radius:6px 20px 20px 6px}.con{grid-template-columns:70px minmax(0,1fr)}.crew{grid-template-columns:auto minmax(0,1fr)}.crew svg{width:72px;height:72px}}

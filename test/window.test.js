@@ -88,6 +88,17 @@ async function run() {
     await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 1100));
     check(/Warp core/.test(await words()) && /Stardate/.test(await words()), 'the bridge keeps its warp core and stardate');
   }
+  { // radar contacts light up as the sweep crosses them, then fade: brightness follows how long ago the sweep passed
+    const crew = Array.from({ length: 10 }, (_, i) => ({ name: 'Helper ' + i, state: 'active' }));
+    await js(`window.__push(${JSON.stringify({ ...payload, projects: [{ id: 'radar', name: 'Radar', step: 'x', pct: 50, updated: new Date().toISOString(), workers: crew }], settings: { ...payload.settings, motion: true } })})`);
+    await new Promise(r => setTimeout(r, 1700));
+    const pts = await js(`(() => { const sw = document.querySelector('[data-id="radar"] .sw'); const m = new DOMMatrix(getComputedStyle(sw).transform); const ang = (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360;
+      return [...document.querySelectorAll('[data-id="radar"] .bp')].map(c => [((ang - Number(c.dataset.ph) / 3000 * 360) % 360 + 360) % 360, +getComputedStyle(c).opacity]); })()`);
+    const fresh = pts.filter(p => p[0] < 20), old = pts.filter(p => p[0] > 280);
+    const ok = pts.length === 10 && pts.every(([lag, op]) => Math.abs(op - (lag < 21.6 ? 1 : Math.max(.22, 1 - (lag - 21.6) / (270 - 21.6) * .78))) < .15);
+    check(ok, 'each contact is bright just after the sweep passes and dims after (' + pts.map(p => Math.round(p[0]) + '°:' + p[1].toFixed(2)).join(' ') + ')');
+    await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
+  }
   { // Windows' "reduce motion" no longer stops Fleet: its own Motion switch decides (2.9.2)
     const dbg = w.webContents.debugger; try { dbg.attach('1.3'); } catch {}
     await dbg.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

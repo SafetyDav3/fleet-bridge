@@ -192,7 +192,9 @@ function card(p){
   let seg='';for(let i=0;i<20;i++)seg+='<div class="sg'+(i<lit?' on':'')+(i===lit-1&&pct<100?' bl':'')+'"></div>';
   const stages=(Array.isArray(p.stages)?p.stages:[]).map(s=>'<span class="'+(s.state==='done'?'dn':s.state==='now'?'nw bl':'')+'">'+esc(s.name)+'</span>').join('');
   const ws=Array.isArray(p.workers)?p.workers:[];
-  const blips=ws.map((w,i)=>{const h=hash(w.name+i),a=(h%360)*Math.PI/180,r=14+(h%28);return '<circle cx="'+(50+r*Math.cos(a)).toFixed(1)+'" cy="'+(50+r*Math.sin(a)).toFixed(1)+'" r="4" fill="'+(w.state==='done'?'#5d6b62':'#7ee08a')+'"'+(w.state==='done'?'':' class="bl"')+'/>'}).join('');
+  // A working helper is a contact: it lights up as the sweep crosses it, then fades until the next pass. Its phase is
+  // where the sweep's bright edge reaches it (clockwise from 12 o'clock, 3 s a turn); finished ones sit grey and still.
+  const blips=ws.map((w,i)=>{const h=hash(w.name+i),deg=h%360,a=deg*Math.PI/180,r=14+(h%28),on=w.state!=='done';return '<circle cx="'+(50+r*Math.cos(a)).toFixed(1)+'" cy="'+(50+r*Math.sin(a)).toFixed(1)+'" r="4" fill="'+(on?'#7ee08a':'#5d6b62')+'"'+(on?' class="bp" data-ph="'+Math.round((deg+90)%360/360*3000)+'"':'')+'/>'}).join('');
   // finished helpers first, working ones last: the list sits scrolled to the bottom, so the live ones show and the done ones fade off the top
   const crew=ws.length?[...ws.filter(w=>w.state==='done'),...ws.filter(w=>w.state!=='done')].map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">'+wd('none')+'</div>';
   const linkLbl=ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
@@ -475,10 +477,12 @@ let lastStale='';setInterval(()=>{const k=projects.map(p=>linkState(p)+gone(p)).
 
 
 
-// A rebuilt console's radar sweep and blinking lights join the running beat instead of starting over.
+// A rebuilt console's radar sweep and its contacts join the running beat instead of starting over.
 const BEAT={sw:3000,bl:900};
 new MutationObserver(ms=>{const t=performance.now();for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;
-  for(const e of [n,...n.querySelectorAll('.sw,.bl')]){const k=e.classList&&(e.classList.contains('sw')?'sw':e.classList.contains('bl')?'bl':'');if(k)e.style.animationDelay=(-(t%BEAT[k]))+'ms'}}}).observe(document.body,{childList:true,subtree:true});
+  for(const e of [n,...n.querySelectorAll('.sw,.bl,.bp')]){const k=e.classList&&(e.classList.contains('sw')?'sw':e.classList.contains('bl')?'bl':e.classList.contains('bp')?'bp':'');if(!k)continue;
+    // a contact's ping lands when the sweep reaches it: the same beat, shifted by its angle (always a negative delay, so it never waits)
+    e.style.animationDelay=(k==='bp'?(((Number(e.dataset.ph)||0)-t%3000)%3000+3000)%3000-3000:-(t%BEAT[k]))+'ms'}}}).observe(document.body,{childList:true,subtree:true});
 /* live feed from the app */
 let feed={ok:false,error:'Connecting…'};
 function tool(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;$('tools').appendChild(b);return b}
