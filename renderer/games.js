@@ -623,12 +623,25 @@ function pinball() {
   g.stats = () => ['Multiplier x' + g.mult + '  ·  ' + g.hits + ' bumper hits'];
   const TGT = [...'SHIFT'].map((ch, i) => ({ ch, x: 230 + i * 56, y: 112, up: true }));
   const HOLE = { x: 600, y: 230, r: 16 };
-  const R = 10, GR = 900;
+  const R = 10, GR = 820, FR = 8;   // ball radius, gravity down the table, flipper half-thickness at the pivot
   // the table: walls as line segments; a launch lane on the right
-  const segs = [[40, 560, 40, 120], [40, 120, 120, 50], [120, 50, 640, 50], [640, 50, 720, 120], [720, 120, 720, 580], [680, 580, 680, 180], [680, 180, 640, 140],
-    [40, 470, 200, 540], [640, 470, 480, 540], [110, 380, 110, 440], [110, 440, 190, 480], [570, 380, 570, 440], [570, 440, 490, 480]];
+  const segs = [[40, 560, 40, 120], [40, 120, 120, 50], [120, 50, 640, 50], [640, 50, 720, 120], [720, 120, 720, 580], [680, 580, 680, 140],
+    [70, 470, 220, 521], [655, 468, 460, 521], [110, 380, 110, 440], [110, 440, 200, 478], [570, 380, 570, 440], [570, 440, 480, 478]];
+  const SLINGS = [9, 11];   // the two lower guides kick the ball away, like slingshots
   const bumpers = [{ x: 260, y: 200, r: 30, label: 'LASER', pts: 100 }, { x: 420, y: 200, r: 30, label: 'WELDER', pts: 100 }, { x: 340, y: 300, r: 30, label: 'PRESS BRAKE', pts: 150 }, { x: 180, y: 290, r: 22, label: 'SAW', pts: 50 }, { x: 500, y: 290, r: 22, label: 'DRILL', pts: 50 }];
-  const fl = [{ x: 200, y: 540, len: 110, side: 1, a: .5, rest: .5, up: -.45, w: 0 }, { x: 480, y: 540, len: 110, side: -1, a: .5, rest: .5, up: -.45, w: 0 }];
+  const fl = [{ x: 220, y: 530, len: 108, side: 1, a: .5, rest: .5, up: -.45, w: 0 }, { x: 460, y: 530, len: 108, side: -1, a: .5, rest: .5, up: -.45, w: 0 }];
+  // A flipper is a tapered bar turning about its pivot. The ball bounces off it relative to the flipper's own speed where they meet,
+  // so a flip hits hard at the tip and soft near the pivot, the way a real one does.
+  const flipperHit = (b, f) => {
+    const ex = f.x + Math.cos(f.a) * f.len * f.side, ey = f.y + Math.sin(f.a) * f.len, dx = ex - f.x, dy = ey - f.y;
+    let t = ((b.x - f.x) * dx + (b.y - f.y) * dy) / (dx * dx + dy * dy); t = Math.max(0, Math.min(1, t));
+    const px = f.x + t * dx, py = f.y + t * dy, ox = b.x - px, oy = b.y - py, d = Math.hypot(ox, oy), rad = R + FR * (1 - t * .35);
+    if (d >= rad || d === 0) return false;
+    const nx = ox / d, ny = oy / d; b.x = px + nx * rad; b.y = py + ny * rad;
+    const vpx = -f.side * (py - f.y) * f.w, vpy = f.side * (px - f.x) * f.w, vn = (b.vx - vpx) * nx + (b.vy - vpy) * ny;
+    if (vn < 0) { const e = Math.abs(f.w) > 2 ? .5 : .2; b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+    return true;
+  };
   g.balls = [];
   Object.defineProperty(g, 'ball', { get: () => g.balls[0], set: v => { g.balls[0] = v; } });
   g.serve = () => { g.balls = [{ x: 700, y: 560, vx: 0, vy: 0, inLane: true, trail: [] }]; g.pull = 0; g.save = 0; g.tilted = false; g.tilt = 0; g.bonus = 0; };
@@ -654,38 +667,44 @@ function pinball() {
     if (g.ready || g.over) return;
     g.tilt = Math.max(0, g.tilt - dt * .25); g.spin = Math.max(0, g.spin - dt * 1.5); g.spinA += g.spin * dt * 30;
     if (g.spin > 0 && Math.floor(g.spinA / 3.14) !== Math.floor((g.spinA - g.spin * dt * 30) / 3.14)) { add(10); sfx('tick'); }
-    for (const f of fl) { const want = !g.tilted && (f.side > 0 ? keys.left : keys.right) ? f.up : f.rest, prev = f.a; f.a += Math.sign(want - f.a) * Math.min(Math.abs(want - f.a), 14 * dt); f.w = (f.a - prev) / dt; }
     if (g.hold) { g.hold.t -= dt; if (g.hold.t <= 0) {                        // the Break Room lets the ball go, or starts multiball
       g.locks++; sfx('power');
       if (g.locks >= 2) { g.locks = 0; for (let k = 0; k < 2; k++) g.balls.push({ x: HOLE.x, y: HOLE.y + 20, vx: rnd(-260, -80), vy: rnd(100, 260), trail: [] }); say(g, 'MULTIBALL. Everybody on break.', 2); sfx('siren'); g.save = Math.max(g.save, 6); }
       else say(g, 'One in the Break Room. One more for multiball.', 1.6);
       g.balls.push({ x: HOLE.x, y: HOLE.y + 22, vx: rnd(-200, -60), vy: 220, trail: [] }); g.hold = null; } }
     const lane = g.balls.find(b => b.inLane);
-    if (lane) { if (keys.action) g.pull = Math.min(1, g.pull + dt * 1.2); else if (g.pull > 0) { lane.vy = -(600 + g.pull * 700); lane.inLane = false; g.pull = 0; sfx('jump'); if (!g.saveUsed) g.save = 4; } lane.y = 560 + g.pull * 20; }
-    for (const b of g.balls) {
-      if (b.inLane) continue;
-      for (let i = 0; i < 6; i++) {
-        const h = dt / 6; b.vy += GR * h; b.x += b.vx * h; b.y += b.vy * h;
-        for (const s2 of segs) hitSeg(b, s2[0], s2[1], s2[2], s2[3], .5);
+    if (lane) { if (keys.action) g.pull = Math.min(1, g.pull + dt * 1.2); else if (g.pull > 0) { lane.vy = -(600 + g.pull * 700) * rnd(.97, 1.03); lane.inLane = false; g.pull = 0; sfx('jump'); if (!g.saveUsed) g.save = 4; } lane.y = 560 + g.pull * 20; }
+    // the flippers move inside the small steps too, so a fast flipper can never jump past the ball
+    const N = 8, h = dt / N;
+    g.sling = Math.max(0, (g.sling || 0) - dt);
+    for (let i = 0; i < N; i++) {
+      for (const f of fl) { const up = !g.tilted && (f.side > 0 ? keys.left : keys.right), want = up ? f.up : f.rest, prev = f.a; f.a += Math.sign(want - f.a) * Math.min(Math.abs(want - f.a), (up ? 24 : 14) * h); f.w = (f.a - prev) / h; }
+      for (const b of g.balls) {
+        if (b.inLane || b.gone) continue;
+        b.vy += GR * h; b.x += b.vx * h; b.y += b.vy * h;
+        segs.forEach((s2, k) => { if (hitSeg(b, s2[0], s2[1], s2[2], s2[3], .45) && SLINGS.includes(k) && !g.sling) {
+          const nx = s2[3] - s2[1], ny = -(s2[2] - s2[0]), L = Math.hypot(nx, ny), sgn = (b.x - s2[0]) * nx + (b.y - s2[1]) * ny > 0 ? 1 : -1;
+          b.vx += sgn * nx / L * 380; b.vy += sgn * ny / L * 380; g.sling = .15; add(10); sfx('bumper'); burst(g, b.x, b.y, P.gn, 6, 200, .3, 3); } });
+        // the one-way gate at the top of the launch lane: a launched ball goes out, nothing falls back in
+        if (b.x < 650) b.out = true; if (b.out) hitSeg(b, 680, 140, 720, 120, .3);
         for (const tg of TGT) if (tg.up && hitSeg(b, tg.x - 16, tg.y, tg.x + 16, tg.y, .6)) {
           tg.up = false; add(250, tg.x, tg.y - 14); sfx('blip'); burst(g, tg.x, tg.y, P.sk, 8, 200, .4, 3);
           if (TGT.every(x => !x.up)) { g.mult = Math.min(5, g.mult + 1); for (const x of TGT) x.up = true; add(1000); sfx('win'); freeze(g, .1); say(g, 'SHIFT complete. Multiplier x' + g.mult + '.', 2); }
         }
-        if (!g.hold && Math.hypot(b.x - HOLE.x, b.y - HOLE.y) < HOLE.r && Math.hypot(b.vx, b.vy) < 900) { b.gone = true; g.hold = { t: 1 }; add(500, HOLE.x, HOLE.y - 20); sfx('thud'); break; }
+        if (!g.hold && Math.hypot(b.x - HOLE.x, b.y - HOLE.y) < HOLE.r && Math.hypot(b.vx, b.vy) < 900) { b.gone = true; g.hold = { t: 1 }; add(500, HOLE.x, HOLE.y - 20); sfx('thud'); continue; }
         for (const u of bumpers) { const dx = b.x - u.x, dy = b.y - u.y, d = Math.hypot(dx, dy); if (d < u.r + R) { const nx = dx / d, ny = dy / d; b.x = u.x + nx * (u.r + R); b.y = u.y + ny * (u.r + R); const sp = Math.max(520, Math.hypot(b.vx, b.vy)); b.vx = nx * sp; b.vy = ny * sp;
           g.hits++; g.bonus += 10; add(u.pts, u.x, u.y - u.r - 8); g.flash.push({ u, t: .25 }); burst(g, b.x, b.y, P.or, 8, 260, .4, 3); g.shake = Math.max(g.shake || 0, 3); sfx('bumper');
           if (u.label === 'SAW' && !g.kick) { g.kick = true; say(g, 'Kickback lit.', 1); } else if (Math.random() < .12) say(g, pick(['The ' + u.label.toLowerCase() + ' approves.', 'Ding ding ding.', 'Somebody call maintenance.']), 1.2); } }
-        for (const f of fl) {
-          const ex = f.x + Math.cos(f.a) * f.len * f.side, ey = f.y + Math.sin(f.a) * f.len;
-          const dist = Math.hypot(b.x - f.x, b.y - f.y), sp = f.w * dist * f.side;   // the flipper's speed where it meets the ball
-          hitSeg(b, f.x, f.y, ex, ey, .35, Math.abs(f.w) > 1 ? { n: Math.abs(sp) * .9, tx: 0, ty: 0 } : null);
-        }
-        const v = Math.hypot(b.vx, b.vy); if (v > 1400) { b.vx *= 1400 / v; b.vy *= 1400 / v; }
+        for (const f of fl) flipperHit(b, f);
+        const v = Math.hypot(b.vx, b.vy); if (v > 1500) { b.vx *= 1500 / v; b.vy *= 1500 / v; }
       }
+    }
+    for (const b of g.balls) {
+      if (b.inLane || b.gone) continue;
       // the spinner gate up the right side: going up through it spins it
       if (b.vy < -200 && b.x > 566 && b.x < 634 && b.y < 175 && b.y > 150) g.spin = Math.min(6, Math.max(g.spin, -b.vy / 250));
       // the kickback down the left: sends the ball back up once, relit by the SAW
-      if (g.kick && b.x < 64 && b.y > 430 && b.y < 480 && b.vy > 0) { g.kick = false; b.vy = -1000; b.vx = 60; sfx('jump'); g.shake = 6; float(g, 80, 420, 'KICKBACK', P.gn, 16); }
+      if (g.kick && b.x < 66 && b.y > 485 && b.y < 545 && b.vy > 0) { g.kick = false; b.vy = -1150; b.vx = 20; sfx('jump'); g.shake = 6; float(g, 90, 480, 'KICKBACK', P.gn, 16); }
       (b.trail || (b.trail = [])).push([b.x, b.y]); if (b.trail.length > 10) b.trail.shift();
       if (b.vy > 0 && b.x > 680 && b.y > 540) { if (g.balls.length > 1 || g.hold) { b.vy = -1250; b.vx = 0; b.x = 700; b.y = 540; } else { b.inLane = true; b.vx = b.vy = 0; b.x = 700; } }   // back in the lane
       if (b.y > H + 20) b.gone = true;
@@ -723,20 +742,21 @@ function pinball() {
     }
     for (const f of fl) {
       const ex = f.x + Math.cos(f.a) * f.len * f.side, ey = f.y + Math.sin(f.a) * f.len;
-      cx.strokeStyle = 'rgba(0,0,0,.4)'; cx.lineWidth = 14; cx.beginPath(); cx.moveTo(f.x + 3, f.y + 5); cx.lineTo(ex + 3, ey + 5); cx.stroke();
-      cx.strokeStyle = P.gn; cx.lineWidth = 14; cx.beginPath(); cx.moveTo(f.x, f.y); cx.lineTo(ex, ey); cx.stroke();
-      cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(f.x, f.y - 3); cx.lineTo(ex, ey - 3); cx.stroke();
+      const ang = Math.atan2(ey - f.y, ex - f.x), r1 = FR, r2 = FR * .65, bar = (ox, oy) => { cx.beginPath(); cx.arc(f.x + ox, f.y + oy, r1, ang + Math.PI / 2, ang - Math.PI / 2); cx.arc(ex + ox, ey + oy, r2, ang - Math.PI / 2, ang + Math.PI / 2); cx.closePath(); cx.fill(); };
+      cx.fillStyle = 'rgba(0,0,0,.4)'; bar(3, 5);
+      const fg = cx.createLinearGradient(f.x, f.y - FR, f.x, f.y + FR); fg.addColorStop(0, '#d8ffd0'); fg.addColorStop(.35, P.gn); fg.addColorStop(1, P.gn); cx.fillStyle = fg; bar(0, 0);
+      cx.strokeStyle = 'rgba(0,0,0,.35)'; cx.lineWidth = 1.5; cx.stroke();
       cx.fillStyle = P.ink; cx.beginPath(); cx.arc(f.x, f.y, 5, 0, 7); cx.fill();
     }
     // the plunger: a spring that compresses
     cx.strokeStyle = P.mut; cx.lineWidth = 2; cx.beginPath(); const top = 584 + g.pull * 20; for (let k = 0; k <= 8; k++) cx.lineTo(k % 2 ? 690 : 710, top + 4 + k * (596 - top - 4) / 8); cx.stroke();
     cx.fillStyle = P.mut; cx.fillRect(686, 572 + g.pull * 20, 28, 12);
-    if (g.tilted) { cx.fillStyle = P.rd; cx.globalAlpha = .12; cx.fillRect(0, 34, W, H - 34); cx.globalAlpha = 1; } text('LAUNCH', 700, 160, 10, P.mut);
+    if (g.tilted) { cx.fillStyle = P.rd; cx.globalAlpha = .12; cx.fillRect(0, 34, W, H - 34); cx.globalAlpha = 1; } text('LAUNCH', 700, 200, 10, P.mut); cx.strokeStyle = P.mut; cx.lineWidth = 2; cx.setLineDash([5, 4]); cx.beginPath(); cx.moveTo(680, 140); cx.lineTo(720, 120); cx.stroke(); cx.setLineDash([]);
     for (const tg of TGT) { if (tg.up) { cx.fillStyle = 'rgba(0,0,0,.4)'; cx.fillRect(tg.x - 14, tg.y + 2, 32, 14); cx.fillStyle = P.sk; cx.fillRect(tg.x - 16, tg.y - 8, 32, 16); text(tg.ch, tg.x, tg.y, 13, P.bg, 'center', 900); } else { cx.fillStyle = P.ln; cx.fillRect(tg.x - 16, tg.y - 2, 32, 4); text(tg.ch, tg.x, tg.y + 14, 12, P.gn, 'center', 900); } }
     cx.fillStyle = '#000'; cx.beginPath(); cx.arc(HOLE.x, HOLE.y, HOLE.r, 0, 7); cx.fill(); cx.strokeStyle = g.hold ? P.or : P.li; cx.lineWidth = 3; cx.stroke(); text('BREAK ROOM', HOLE.x, HOLE.y - 28, 10, P.li, 'center', 900);
     for (let k = 0; k < 2; k++) { cx.fillStyle = k < g.locks ? P.or : P.ln; cx.beginPath(); cx.arc(HOLE.x - 8 + k * 16, HOLE.y + 28, 4, 0, 7); cx.fill(); }
     cx.save(); cx.translate(600, 162); cx.scale(1, Math.cos(g.spinA)); cx.fillStyle = g.spin > 0 ? P.or : P.mut; cx.fillRect(-34, -5, 68, 10); cx.restore(); text('SPINNER', 600, 186, 9, P.mut, 'center', 800);
-    cx.fillStyle = g.kick ? P.gn : P.ln; if (g.kick) { cx.shadowColor = P.gn; cx.shadowBlur = 12; } cx.beginPath(); cx.moveTo(52, 470); cx.lineTo(62, 452); cx.lineTo(72, 470); cx.fill(); cx.shadowBlur = 0; text('KICK', 62, 484, 9, g.kick ? P.gn : P.mut, 'center', 800);
+    cx.fillStyle = g.kick ? P.gn : P.ln; if (g.kick) { cx.shadowColor = P.gn; cx.shadowBlur = 12; } cx.beginPath(); cx.moveTo(45, 520); cx.lineTo(55, 502); cx.lineTo(65, 520); cx.fill(); cx.shadowBlur = 0; text('KICK', 55, 532, 9, g.kick ? P.gn : P.mut, 'center', 800);
     if (g.save > 0) { cx.globalAlpha = .5 + Math.sin(t * 10) * .5; text('BALL SAVE', 340, 560, 12, P.gn, 'center', 900); cx.globalAlpha = 1; }
     drawFx(g);
     for (const b of g.balls) {

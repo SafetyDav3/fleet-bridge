@@ -272,6 +272,21 @@ async function run() {
   await js(`document.getElementById('gMenu').click()`); await new Promise(r => setTimeout(r, 60)); await js(`document.querySelector('[data-game="pinball"]').click()`); await press(' '); await new Promise(r => setTimeout(r, 50));
   const shift = await G(`let m = []; for (const x of [230, 286, 342, 398, 454]) { g.balls = [{ x, y: 100, vx: 0, vy: 300, trail: [] }]; g.freeze = 0; window.FleetGames._step(0.016); } return [g.mult, g.score > 0];`);
   check(shift[0] === 2 && shift[1], 'pinball: dropping S-H-I-F-T raises the multiplier (' + shift + ')');
+  // a robot plays two simulated minutes at 60 frames a second: flips must send the ball back up, nothing sticks or leaves the table
+  const robot = await G(`const send = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key })); g.serve(); g.lives = 99; g.mult = 1; for (const k of ['ArrowLeft', 'ArrowRight', ' ']) send('keyup', k);
+    const dt = 1 / 60, held = { l: false, r: false }; let pull = 0, flips = 0, ups = 0, pend = 0, still = 0, stuck = 0, outside = 0, drains = 0, l0 = g.lives;
+    for (let i = 0; i < 60 * 120; i++) {
+      const lane = g.balls.find(b => b.inLane); if (lane) { if (!pull) send('keydown', ' '); pull += dt; if (pull > .6) { send('keyup', ' '); pull = 0; } }
+      const want = { l: false, r: false };
+      for (const b of g.balls) { if (b.inLane) continue; for (const [k, px, sd] of [['l', 220, 1], ['r', 460, -1]]) { const al = (b.x - px) * sd; if (al > 20 && al < 112 && b.y > 455 && b.y < 590 && b.vy > -100) want[k] = true; } }
+      for (const [k, key] of [['l', 'ArrowLeft'], ['r', 'ArrowRight']]) { if (want[k] && !held[k]) { send('keydown', key); flips++; pend++; } if (!want[k] && held[k]) send('keyup', key); held[k] = want[k]; }
+      g.freeze = 0; window.FleetGames._step(dt); if (g.lives < l0) { drains++; l0 = g.lives; pend = 0; }
+      const live = g.balls.filter(b => !b.inLane); if (pend && live.some(b => b.y < 400)) { ups += pend; pend = 0; }
+      for (const b of live) if (b.x < 25 || b.x > 735 || b.y < 35) outside++;
+      if (live.length && !live.some(b => Math.hypot(b.vx, b.vy) > 30)) { still += dt; if (still > 3) { stuck++; still = 0; } } else still = 0;
+    }
+    for (const k of ['ArrowLeft', 'ArrowRight', ' ']) send('keyup', k); return [flips, ups, drains, stuck, outside];`);
+  check(robot[0] > 40 && robot[1] / robot[0] > .8 && robot[2] <= 8 && robot[3] === 0 && robot[4] === 0, 'pinball: a robot player keeps the ball in play for two minutes: flips land, nothing sticks or escapes (flips, up, drains, stuck, outside: ' + robot + ')');
   const tilt = await G(`g.tilt = 0; g.tilted = false; for (let i = 0; i < 3; i++) g.key('up', true); return g.tilted;`);
   check(tilt === true, 'pinball: three quick nudges tilt the table');
   // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
