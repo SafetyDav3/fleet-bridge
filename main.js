@@ -37,10 +37,21 @@ const DEFAULTS = {
   staleMinutes: 45,
   downMinutes: 120,
   fadeMinutes: 20,
-  theme: 'bridge',
+  theme: 'bridge',       // bridge | cockpit | mission | andon | minimal
+  color: 'classic',     // one of the theme's colours (THEMES)
   view: 'consoles',
+  dense: false,         // Compact: one line per console
   motion: true,
 };
+// Five themes, each its own layout, each with its own colours; the first colour is the theme's default.
+const THEMES = { bridge: ['classic', 'deep', 'redalert', 'daylight'], cockpit: ['rosso', 'blue', 'green', 'amber'], mission: ['green', 'amber', 'white'], andon: ['dark', 'light'], minimal: ['dark', 'light'] };
+const OLD_THEMES = { deep: ['bridge', 'deep'], daylight: ['bridge', 'daylight'], supercar: ['cockpit', 'rosso'], minimal: ['minimal', 'dark'] };   // before 2.1
+function fixTheme(t) {
+  if (OLD_THEMES[t.theme] && !(t.theme === 'minimal' && THEMES.minimal.includes(t.color))) [t.theme, t.color] = OLD_THEMES[t.theme];
+  if (!THEMES[t.theme]) t.theme = 'bridge';
+  if (!THEMES[t.theme].includes(t.color)) t.color = THEMES[t.theme][0];
+  return t;
+}
 let acked = {};       // id -> the waiting text that was acknowledged (alert X'd)
 let snoozed = {};     // id -> { text, until }: an alert hidden for a while; it comes back as a new alert
 let history = {};     // id -> the last 20 reports (time, step, pct, waiting, live)
@@ -83,7 +94,7 @@ function loadSettings() {
   powerHintSeen = String(raw.powerHintSeen || '');
   delete raw.dismissed; delete raw.marked; delete raw.replies; delete raw.acked; delete raw.snoozed; delete raw.bounds; delete raw.power; delete raw.powerHintSeen;
   try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')) || {}; } catch { history = {}; }
-  settings = { ...DEFAULTS, ...raw };
+  settings = fixTheme({ ...DEFAULTS, ...raw });
   if (!SOUNDS.includes(settings.soundName)) settings.soundName = DEFAULTS.soundName;
   try { BUILD = { ...BUILD, ...JSON.parse(fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8')) }; } catch {}
   BUILD.version = app.getVersion();
@@ -586,11 +597,10 @@ const ownPage = url => { try { const u = new URL(String(url)); return u.protocol
 const fromFleet = e => { try { return !!(e && e.senderFrame && ownPage(e.senderFrame.url)); } catch { return false; } };
 function ipcHandle(ch, fn) { ipcMain.handle(ch, (e, ...a) => (fromFleet(e) ? fn(e, ...a) : Promise.reject(new Error('Refused: not a Fleet page.')))); }
 function ipcOn(ch, fn) { ipcMain.on(ch, (e, ...a) => { if (fromFleet(e)) fn(e, ...a); }); }
-ipcHandle('get-settings', () => ({ settings, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
+ipcHandle('get-settings', () => ({ settings, themes: THEMES, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
 ipcHandle('set-settings', (_e, s) => {
   const clean = {};
   for (const k of Object.keys(DEFAULTS)) if (k in s) clean[k] = typeof DEFAULTS[k] === 'number' ? (ZERO_OK.includes(k) && Number.isFinite(Number(s[k])) && String(s[k]).trim() !== '' ? Number(s[k]) : Number(s[k]) || DEFAULTS[k]) : typeof DEFAULTS[k] === 'boolean' ? !!s[k] : String(s[k]).trim() || DEFAULTS[k];
-  if (!['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(clean.theme)) delete clean.theme;
   if (!['consoles', 'tiles', 'list'].includes(clean.view)) delete clean.view;
   if (!SOUNDS.includes(clean.soundName)) delete clean.soundName;
   if ('openChatIn' in clean && !['app', 'browser'].includes(clean.openChatIn)) delete clean.openChatIn;
@@ -602,7 +612,7 @@ ipcHandle('set-settings', (_e, s) => {
   for (const k of ['quietFrom', 'quietTo']) if (k in clean && !isClock(clean[k])) delete clean[k];
   if ('pushTopic' in clean && clean.pushTopic && !/^[A-Za-z0-9_-]{6,64}$/.test(clean.pushTopic)) delete clean.pushTopic;
   if ('pushServer' in clean && !/^https:\/\/[^/\s]+$/.test(clean.pushServer)) delete clean.pushServer;
-  settings = { ...settings, ...clean };
+  settings = fixTheme({ ...settings, ...clean });
   saveSettings(); applySettings(); poll();
   return settings;
 });
@@ -612,9 +622,11 @@ ipcOn('dismiss', (_e, id, updated) => { dismissed[String(id)] = String(updated |
 ipcOn('mark-done', (_e, id, updated) => { if (updated === null) delete marked[String(id)]; else marked[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
 ipcOn('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismissed = {}; saveSettings(); sendStatus(); });
 ipcOn('set-view', (_e, patch) => {
-  if (patch && ['bridge', 'deep', 'daylight', 'minimal', 'supercar'].includes(patch.theme)) settings.theme = patch.theme;
+  if (patch && THEMES[patch.theme] && patch.theme !== settings.theme) { settings.theme = patch.theme; settings.color = THEMES[patch.theme].includes(patch.color) ? patch.color : THEMES[patch.theme][0]; }
+  else if (patch && THEMES[settings.theme].includes(patch.color)) settings.color = patch.color;
   if (patch && ['consoles', 'tiles', 'list'].includes(patch.view)) settings.view = patch.view;
   if (patch && typeof patch.motion === 'boolean') settings.motion = patch.motion;
+  if (patch && typeof patch.dense === 'boolean') settings.dense = patch.dense;
   saveSettings(); sendStatus();
 });
 ipcHandle('remove-project', async (_e, id) => {

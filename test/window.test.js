@@ -75,8 +75,8 @@ async function run() {
   await js(`document.querySelector('.con[data-id="stale"] .main').click()`); await new Promise(r => setTimeout(r, 150));
   check((await js('location.hash')) === '#stale', 'clicking a card opens its screen');
   await js(`document.getElementById('backBtn').click()`); await new Promise(r => setTimeout(r, 150));
-  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'supercar' } })})`); await new Promise(r => setTimeout(r, 200));
-  check((await js('document.documentElement.dataset.theme')) === 'supercar' && (await js('document.getElementById("ttl").textContent')) === 'Fleet // Cockpit', 'the Supercar theme applies');
+  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'cockpit' } })})`); await new Promise(r => setTimeout(r, 200));
+  check((await js('document.documentElement.dataset.theme')) === 'cockpit' && (await js('document.getElementById("ttl").textContent')) === 'Fleet // Cockpit', 'the Cockpit theme applies');
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
 
   // an unchanged update keeps nodes and focus
@@ -143,9 +143,9 @@ async function run() {
   check((await js(`document.querySelector('.con[data-id="full"] .eta').classList.contains('fin')`)) === false, 'pct 100 without done is not shown as Complete');
 
   // Supercar has its own words; the bridge keeps its own
-  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'supercar' } })})`); await new Promise(r => setTimeout(r, 150));
+  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'cockpit' } })})`); await new Promise(r => setTimeout(r, 150));
   const car = await js(`document.getElementById('decks').textContent + ' ' + document.getElementById('ttl').textContent`);
-  check(/Telemetry/.test(car) && /Cockpit/.test(car) && !/Bridge status|Away team/.test(car), 'Supercar speaks pit wall, not bridge');
+  check(/Telemetry/.test(car) && /Cockpit/.test(car) && !/Bridge status|Away team/.test(car), 'Cockpit speaks pit wall, not bridge');
   await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
   check(/Bridge status/.test(await js(`document.getElementById('decks').textContent`)), 'the bridge keeps its words');
 
@@ -166,6 +166,33 @@ async function run() {
   const sentChoice = await js('window.__sent');
   check(sentChoice && sentChoice[0] === 'pick' && sentChoice[3] === 'A', 'after five seconds the choice is sent (' + JSON.stringify(sentChoice) + ')');
   await js(`location.hash = ''`); await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
+
+  // the radar draws on the same centre as its sweep, at every width
+  await js(`window.__push(${JSON.stringify({ ...payload, projects: [{ id: 'r1', name: 'R', step: 's', updated: new Date().toISOString(), workers: [{ name: 'Claude', state: 'active' }] }] })})`); await new Promise(r => setTimeout(r, 200));
+  const rad = await js(`(() => { const r = document.querySelector('.radar'), s = r.querySelector('svg').getBoundingClientRect(), b = r.getBoundingClientRect(); return [Math.round(s.width), Math.round(b.width), Math.round(s.left - b.left)]; })()`);
+  check(rad[0] === rad[1] && rad[2] === 0, 'the radar rings fill the radar box, so the sweep turns on their centre (' + rad + ')');
+
+  // Compact: one line per console, More opens one, Less shrinks it again
+  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, dense: true } })})`); await new Promise(r => setTimeout(r, 200));
+  check((await js(`document.querySelectorAll('.con.mini').length`)) === 4 && (await js(`!!document.querySelector('.con.mini .lamp')`)), 'Compact shows every console as one line with its status light');
+  await js(`document.querySelector('.con[data-id="long"] [data-more]').click()`); await new Promise(r => setTimeout(r, 150));
+  check(!(await js(`document.querySelector('.con[data-id="long"]').classList.contains('mini')`)) && (await js(`document.querySelectorAll('.con.mini').length`)) === 3, 'More opens just that console');
+  await js(`document.querySelector('.con[data-id="long"] [data-more]').click()`); await new Promise(r => setTimeout(r, 150));
+  check(await js(`document.querySelector('.con[data-id="long"]').classList.contains('mini')`), 'Less shrinks it again');
+  check((await js(`document.querySelectorAll('.con.mini [data-reply]').length`)) === 2, 'a compact console still shows what is waiting, with Reply');
+
+  await js(`document.querySelector('.con[data-id="long"] [data-more]').click()`); await new Promise(r => setTimeout(r, 100));   // back to full size
+  // the five themes: each draws its own console
+  for (const [t, c, sel] of [['mission', 'amber', '.con.term'], ['andon', 'light', '.con.board'], ['minimal', 'dark', '.con.plain'], ['bridge', 'redalert', '.con .side']]) {
+    await js('window.__push(' + JSON.stringify({ ...payload, settings: { ...payload.settings, theme: t, color: c } }) + ')');
+    await new Promise(r => setTimeout(r, 150));
+    check((await js(`document.querySelectorAll('${sel}').length`)) === 4 && (await js(`document.documentElement.dataset.theme + '/' + document.documentElement.dataset.color`)) === t + '/' + c, t + ' draws its own consoles (' + sel + ')');
+  }
+  // Cockpit: an instrument cluster with a gauge, shift lights and warning lamps
+  await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, theme: 'cockpit' } })})`); await new Promise(r => setTimeout(r, 200));
+  check((await js(`document.querySelectorAll('.con.car .gauge svg').length`)) === 4 && (await js(`document.querySelectorAll('.con.car .revs .rv').length`)) === 48, 'Cockpit consoles are instrument clusters');
+  check(await js(`!!document.querySelector('.con.car[data-id="long"] .lp.on.r[data-d="wait"]')`), 'a waiting project lights the INPUT lamp');
+  await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 150));
 
   check(errors.length === 0, 'no errors in the main window: ' + errors.join(' | '));
 

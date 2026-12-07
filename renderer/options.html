@@ -29,6 +29,23 @@ button{font:700 14px Antonio,sans-serif;letter-spacing:1.2px;text-transform:uppe
 button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
 #msg{color:var(--gn);font-size:13px;min-height:18px}
 .ver{color:var(--mut);font-size:12px;margin-top:10px}
+:root[data-theme=bridge][data-color=deep]{--bg:#020814;--ink:#e6f1ff;--mut:#8aa0bf;--or:#4fc3f7;--li:#8c9bff;--sk:#a8f0ff;--pn:#071733;--ln:#17305a}
+:root[data-theme=bridge][data-color=redalert]{--or:#ff7043;--li:#ff5252;--sk:#ffab91;--pn:#1a0707;--ln:#4a1616}
+:root[data-theme=bridge][data-color=daylight]{color-scheme:light;--bg:#eef1f6;--ink:#17181f;--mut:#5b6170;--or:#b3560a;--li:#7a4cb7;--sk:#2a62c4;--gn:#1d7a34;--pn:#ffffff;--ln:#d4d8e2}
+:root[data-theme=bridge][data-color=daylight] .hd .b{color:#fff}
+:root[data-theme=cockpit]{--bg:#09090a;--ink:#f4f1ec;--mut:#9b9690;--or:#ff2d2d;--li:#1d1d20;--sk:#e9e6e1;--gn:#41e06b;--pn:#151517;--ln:#2a2a2e}
+:root[data-theme=cockpit][data-color=blue]{--or:#2d8cff}:root[data-theme=cockpit][data-color=green]{--or:#22d07a}:root[data-theme=cockpit][data-color=amber]{--or:#ffae00}
+:root[data-theme=cockpit] .hd .b{color:var(--ink);border-bottom:2px solid var(--or)}
+:root[data-theme=mission]{--bg:#040704;--ink:#33ff66;--mut:#1fae47;--or:#33ff66;--li:#061006;--sk:#33ff66;--gn:#33ff66;--pn:#071107;--ln:#14502a}
+:root[data-theme=mission][data-color=amber]{--bg:#0a0703;--ink:#ffb000;--mut:#b07a00;--or:#ffb000;--sk:#ffb000;--gn:#ffb000;--pn:#120c04;--ln:#5a3e06}
+:root[data-theme=mission][data-color=white]{--bg:#08080a;--ink:#e8e8e8;--mut:#9a9a9a;--or:#e8e8e8;--sk:#e8e8e8;--gn:#e8e8e8;--pn:#101013;--ln:#45454c}
+:root[data-theme=mission] body,:root[data-theme=mission] .hd .b{font-family:'JetBrains Mono',Consolas,monospace}:root[data-theme=mission] .hd .b{color:var(--ink);border:2px solid var(--ink);border-radius:0}
+:root[data-theme=andon]{--bg:#0b0c0f;--ink:#f5f5f5;--mut:#a0a6b4;--or:#ffb020;--li:#1a1d23;--sk:#7cb4ff;--gn:#3ddc84;--pn:#1a1d23;--ln:#2b2f38}
+:root[data-theme=andon][data-color=light]{color-scheme:light;--bg:#eceef2;--ink:#111317;--mut:#555b6a;--or:#9e5c00;--li:#ffffff;--sk:#1d5fd0;--gn:#16753a;--pn:#ffffff;--ln:#d5d9e1}
+:root[data-theme=andon] .hd .b{color:var(--ink);font-family:system-ui,sans-serif}
+:root[data-theme=minimal]{--bg:#15171c;--ink:#e9eaee;--mut:#9599a6;--or:#7aa7ff;--li:#3a3f4b;--sk:#7aa7ff;--pn:#1d2027;--ln:#2c303a}
+:root[data-theme=minimal][data-color=light]{color-scheme:light;--bg:#f4f5f7;--ink:#16181d;--mut:#5a606e;--or:#2a58c4;--li:#dde1e8;--sk:#2a58c4;--gn:#1d7a34;--pn:#ffffff;--ln:#dde1e8}
+:root[data-theme=minimal] .hd .b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -39,7 +56,8 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
   <label class="row"><span>Start hidden<small>Open to the tray instead of showing the window.</small></span><input type="checkbox" id="startHidden"></label>
   <label class="row"><span>Keep on top of other windows</span><input type="checkbox" id="alwaysOnTop"></label>
   <h2>Look</h2>
-  <label class="row"><span>Theme</span><span class="chips" id="theme"><button type="button" data-v="bridge">Bridge</button><button type="button" data-v="deep">Deep space</button><button type="button" data-v="daylight">Daylight</button><button type="button" data-v="minimal">Minimal</button><button type="button" data-v="supercar">Supercar</button></span></label>
+  <label class="row"><span>Theme<small>Each one is its own layout. It changes as you click.</small></span><span class="chips" id="theme"><button type="button" data-v="bridge">Bridge</button><button type="button" data-v="cockpit">Cockpit</button><button type="button" data-v="mission">Mission Control</button><button type="button" data-v="andon">Shop Floor</button><button type="button" data-v="minimal">Minimal</button></span></label>
+  <label class="row"><span>Colours</span><span class="chips" id="color"></span></label>
   <label class="row"><span>View</span><span class="chips" id="view"><button type="button" data-v="consoles">Consoles</button><button type="button" data-v="tiles">Tiles</button><button type="button" data-v="list">List</button></span></label>
   <label class="row"><span>Motion<small>Warp starfield, sweeps and blinking</small></span><input type="checkbox" id="motion"></label>
   <h2>Alerts</h2>

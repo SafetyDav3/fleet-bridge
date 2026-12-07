@@ -11,14 +11,18 @@ const isDone=p=>p.done===true||isMarked(p);
 const gone=p=>isDone(p)&&(Date.now()-(Date.parse(p.updated)||0))/60000>FADE_MIN;
 let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, powerSet=false, justUpdated=null, sound=true;
 const powerOut=()=>!!(power&&power.until>Date.now());
-// The words follow the theme: a starship bridge, or a supercar's pit wall.
+// The words follow the theme: a starship bridge, a supercar's pit wall, a flight-control room, the shop floor, or plain.
 const WORDS={bridge:{status:'Bridge status',eta:'Warp to live',log:"Captain's log",crew:'Away team',none:'No away team deployed',deck1:'Engineering decks',deck2:'Science and operations',title:'Fleet // Bridge status'},
- supercar:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit'}};
-const wd=k=>(theme==='supercar'?WORDS.supercar:WORDS.bridge)[k];
+ cockpit:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit'},
+ mission:{status:'Mission status',eta:'T-minus',log:'Flight log',crew:'Flight crew',none:'No crew on console',deck1:'Flight',deck2:'Ground',title:'Fleet // Mission Control'},
+ andon:{status:'Status',eta:'Done by',log:'Notes',crew:'Crew',none:'Nobody on it',deck1:'Shop floor',deck2:'Office',title:'Fleet // Shop Floor'},
+ minimal:{status:'Status',eta:'Due',log:'Log',crew:'Helpers',none:'No helpers',deck1:'Claude Code',deck2:'Chats and projects',title:'Fleet'}};
+const wd=k=>(WORDS[theme]||WORDS.bridge)[k];
 const isCode=p=>p.kind==='code'||(p.kind!=='chat'&&/^https:\/\/claude\.ai\/code\//.test(String(p.chat||'')));
 const chatOf=p=>typeof p.chat==='string'&&/^https:\/\/claude\.ai\//.test(p.chat)?p.chat:'';
 const isSnoozed=p=>{const z=snoozed[p.id];return !!(z&&z.text===String(p.waiting||'')&&z.until>Date.now())};
 const isAcked=p=>acked[p.id]===String(p.waiting||'');
+let dense=false,color='classic',carRGB='255 45 45';
 let projects=[], open={}, typed={}, view='consoles', theme='bridge', motion=true, dismissed={}, build=null, armed=null;
 const TABS=['status','reply','log','alerts'],TABN={status:'Status',reply:'Reply',log:'Log',alerts:'Alerts'};
 const route=()=>{let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch{}const [id,t]=h.split('/');return{id:id||'',tab:TABS.includes(t)?t:'status'}};
@@ -34,17 +38,18 @@ size();addEventListener('resize',size);
 // instead of one stroke call per star, and the radar sweeps turn by CSS, not by script.
 const STEPS=6;let lastF=0;
 // Decoration runs only while Fleet is the window you are using; on a second screen it holds still and costs nothing.
-let focused=document.hasFocus();const setFocus=f=>{focused=f;document.documentElement.dataset.focus=f?'on':'off'};
-setFocus(focused);addEventListener('focus',()=>setFocus(true));addEventListener('blur',()=>setFocus(false));
+// Decoration runs whenever Fleet is on screen (on a second screen too) and stops only when it is hidden or minimised.
+let focused=!document.hidden;const setFocus=f=>{focused=f;document.documentElement.dataset.focus=f?'on':'off'};
+setFocus(focused);document.addEventListener('visibilitychange',()=>setFocus(!document.hidden));
 (function warp(ts){requestAnimationFrame(warp);
- if(!motion||!focused||theme==='daylight'||theme==='minimal'||document.hidden)return;
+ if(!motion||!focused||document.hidden||!(theme==='cockpit'||(theme==='bridge'&&color!=='daylight')))return;
  if(ts-lastF<41)return;const dt=Math.min(.1,(ts-lastF)/1000||.041);lastF=ts;
  cx.fillStyle='rgba(5,6,12,.35)';cx.fillRect(0,0,cv.width,cv.height);const w=cv.width/2,h=cv.height/2;
  const paths=Array.from({length:STEPS},()=>new Path2D());
  for(const s of stars){const pz=s.z;s.z-=.21*dt;if(s.z<=.02){s.z=1;s.x=Math.random()*2-1;s.y=Math.random()*2-1;continue}
   const k=Math.min(STEPS-1,Math.floor((1-s.z)*STEPS)),P=paths[k];
   P.moveTo(w+s.x/pz*w*.25,h+s.y/pz*h*.25);P.lineTo(w+s.x/s.z*w*.25,h+s.y/s.z*h*.25)}
- for(let k=0;k<STEPS;k++){const b=(k+.5)/STEPS;cx.strokeStyle=(theme==='supercar'?'rgba(255,'+(90+k*20)+',70,':'rgba(220,225,255,')+b.toFixed(2)+')';cx.lineWidth=b*.9;cx.stroke(paths[k])}
+ for(let k=0;k<STEPS;k++){const b=(k+.5)/STEPS;cx.strokeStyle=(theme==='cockpit'?'rgb('+carRGB+' / ':'rgba(220,225,255,')+b.toFixed(2)+')';cx.lineWidth=b*.9;cx.stroke(paths[k])}
 })(0);
 
 /* time helpers */
@@ -80,7 +85,92 @@ function undo(id){const pd=pend[id];if(pd){clearTimeout(pd.timer);delete pend[id
 document.addEventListener('click',e=>{const b=e.target.closest('[data-opt],[data-undo]'),box=b&&b.closest('[data-dec]');if(!box)return;e.stopPropagation();e.preventDefault();
   if(b.hasAttribute('data-undo'))undo(box.dataset.dec);else choose(box.dataset.dec,b.dataset.opt)},true);
 
+const isWait=p=>!!(p.waiting&&String(p.waiting).trim());
+let sized={};   // id -> 'mini' | 'full': a console you shrank or opened, overriding the Compact switch
+const isMini=p=>!route().id&&(sized[p.id]?sized[p.id]==='mini':dense);
+// one status light per console, with its word beside it (never colour alone)
+function lampOf(p){const ls=linkState(p);return isWait(p)?['r','INPUT']:isDone(p)?['g','DONE']:ls==='ok'?['g','OK']:ls==='power'?['y','RESERVE']:ls==='stale'?['y','QUIET']:['r','DOWN']}
+function etaHTML(p){const upd=Date.parse(p.updated),eta=Date.parse(p.eta);
+  return isDone(p)?'<div class="eta fin">Complete</div><div class="sub etasub">'+(upd?'Finished '+esc(hm(new Date(upd))):'')+'</div>'
+   :'<div class="eta" data-eta="'+(eta||'')+'" data-upd="'+(upd||'')+'">--:--:--</div><div class="sub etasub">'+(eta?'ETA '+esc(hm(new Date(eta))):'No ETA')+'</div>'}
+function waitHTML(p){return isWait(p)?'<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span><button class="ob" data-reply>Reply</button></div>'+decHTML(p,false):''}
+// "Last report 10:05 (6 min ago)": the minutes are filled in by the clock, so the console is not rebuilt every minute
+function updHTML(p){const upd=Date.parse(p.updated);return '<div class="upd">Last report '+(upd?esc(hm(new Date(upd)))+' (<span data-ago="'+upd+'"></span>)':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'}
+const cbtns=p=>'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(route().id?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p);
+const sizeBtn=p=>route().id?'':'<button class="more" data-more aria-expanded="'+!isMini(p)+'" title="'+(isMini(p)?'Show the whole console':'Shrink to one line')+'">'+(isMini(p)?'More':'Less')+'</button>';
+const conCls=p=>{const ls=linkState(p);return (isDone(p)?' fin':'')+(isWait(p)?' wait':'')+(ls!=='ok'&&!isWait(p)?' stale':'')};
+
+// Compact: one line per project (light, name, step, progress, ETA), and the question with its options when it waits on you
+function mini(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),[lc,lw]=lampOf(p);
+  return '<section class="con mini'+conCls(p)+'" data-id="'+esc(p.id)+'">'+
+   '<div class="mrow"><span class="lamp lamp-'+lc+'"><i aria-hidden="true"'+(lc==='r'&&isWait(p)?' class="bl"':'')+'></i>'+lw+'</span>'+
+   '<div class="mnm"><b>'+esc(p.name||p.id)+'</b><span>'+esc(p.step||'Standing by')+'</span></div>'+
+   (isDone(p)?'':'<div class="mpct"><span>'+pct+'%</span><i class="mbar"><i style="width:'+pct+'%"></i></i></div>')+
+   '<div class="meta">'+etaHTML(p)+'</div>'+sizeBtn(p)+
+   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button></div>'+
+   waitHTML(p)+'</section>'}
+
+// Supercar: an instrument cluster. A gauge for progress, shift lights, the stage as a gear, warning lamps you can tap.
+function gauge(pct){const a0=135,sw=270,pt=(a,r)=>[100+r*Math.cos(a*Math.PI/180),100+r*Math.sin(a*Math.PI/180)],f=n=>n.toFixed(1);
+  const arc=(r,a1,a2)=>{const [x1,y1]=pt(a1,r),[x2,y2]=pt(a2,r);return 'M'+f(x1)+' '+f(y1)+'A'+r+' '+r+' 0 '+(a2-a1>180?1:0)+' 1 '+f(x2)+' '+f(y2)};
+  let t='';for(let i=0;i<=50;i++){const a=a0+sw*i/50,m=i%5===0,[x1,y1]=pt(a,80),[x2,y2]=pt(a,m?68:74);t+='<line x1="'+f(x1)+'" y1="'+f(y1)+'" x2="'+f(x2)+'" y2="'+f(y2)+'" class="'+(m?'tk m':'tk')+(i>=40?' hot':'')+'"/>'}
+  for(let v=0;v<=100;v+=20){const [x,y]=pt(a0+sw*v/100,55);t+='<text x="'+f(x)+'" y="'+f(y+4)+'" class="gn">'+v+'</text>'}
+  const ang=a0+sw*pct/100,[nx,ny]=pt(ang,72);
+  return '<svg viewBox="0 0 200 200"><path d="'+arc(88,a0,a0+sw)+'" class="trk"/>'+(pct>0?'<path d="'+arc(88,a0,Math.max(a0+1,ang))+'" class="val"/>':'')+t+
+   '<line x1="100" y1="100" x2="'+f(nx)+'" y2="'+f(ny)+'" class="ndl"/><circle cx="100" cy="100" r="7" class="hub"/>'+
+   '<text x="100" y="146" class="gv">'+pct+'</text><text x="100" y="166" class="gl">% DONE</text></svg>'}
+function car(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),ls=linkState(p),ws=Array.isArray(p.workers)?p.workers:[],act=ws.filter(w=>w.state!=='done').length;
+  const st=Array.isArray(p.stages)?p.stages:[],now=st.findIndex(x=>x.state==='now'),done=st.filter(x=>x.state==='done').length,gear=now>=0?now+1:st.length&&done===st.length?st.length:st.length?done+1:0;
+  const lit=Math.round(pct/100*12);let rv='';for(let i=0;i<12;i++)rv+='<i class="rv '+(i<7?'g':i<10?'y':'r')+(i<lit?' on':'')+'"></i>';
+  const lamp=(on,c,k,label)=>'<button class="pl lp'+(on?' on '+c:'')+(on&&c==='r'&&k==='wait'?' bl':'')+'" data-d="'+k+'">'+label+'</button>';
+  return '<section class="con car'+conCls(p)+'" data-id="'+esc(p.id)+'">'+
+   cbtns(p)+
+   '<div class="dash"><div class="gauge" role="img" aria-label="'+pct+'% done">'+gauge(pct)+'</div>'+
+    '<div class="cl"><div class="sub">'+esc(p.name||p.id)+' // '+wd('status')+'</div><div class="ttl">'+esc(p.step||'Standing by')+'</div>'+
+     '<div class="revs" aria-hidden="true">'+rv+'</div>'+
+     (st.length?'<div class="st">'+st.map(x=>'<span class="'+(x.state==='done'?'dn':x.state==='now'?'nw bl':'')+'">'+esc(x.name)+'</span>').join('')+'</div>':'')+
+     '<div class="log" data-log></div>'+(p.next?'<div class="nx">Next // '+esc(p.next)+'</div>':'')+'</div>'+
+    '<div class="rd">'+(st.length?'<div class="gear"><small>Stage</small><b>'+gear+'</b><small>of '+st.length+'</small></div>':'')+
+     '<div class="sub">'+esc(p.eta_label||wd('eta'))+'</div>'+etaHTML(p)+'</div></div>'+
+   '<div class="lamps">'+lamp(isWait(p),'r','wait','INPUT')+lamp(true,ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r','link',ls==='ok'?'LINK':ls==='power'?'RESERVE':ls==='stale'?'QUIET':'NO LINK')+
+    lamp(act>0,'c','crew','CREW '+act)+lamp(!!p.live,'g','rel','REL '+esc(p.live||'—'))+lamp(!!p.building,'w','bld','NEXT '+esc(p.building||'—'))+lamp(isDone(p),'g','link','FINISH')+'</div>'+
+   '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+waitHTML(p)+updHTML(p)+'</section>'}
+
+// Mission Control: a terminal readout
+function term(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),n=Math.round(pct/5),[lc,lw]=lampOf(p),st=Array.isArray(p.stages)?p.stages:[],ws=Array.isArray(p.workers)?p.workers:[];
+  const row=(k,v)=>'<div class="tr"><span class="tk">'+k+'</span><span class="tv">'+v+'</span></div>';
+  return '<section class="con term'+conCls(p)+'" data-id="'+esc(p.id)+'">'+cbtns(p)+
+   '<div class="tt"><b>&gt; '+esc(p.name||p.id)+'</b><span class="ts ts-'+lc+'">['+lw+']</span></div>'+
+   row('STEP',esc(p.step||'Standing by')+(isWait(p)||isDone(p)?'':'<i class="cur bl" aria-hidden="true"></i>'))+
+   row('PROGRESS','<span class="tb">['+'#'.repeat(n)+'-'.repeat(20-n)+']</span> '+pct+'%')+
+   row(isDone(p)?'STATUS':esc(String(p.eta_label||wd('eta')).toUpperCase()),isDone(p)?'COMPLETE':etaHTML(p).replace(/<div/g,'<span').replace(/<\/div>/g,'</span>'))+
+   (st.length?row('STAGES',st.map(x=>(x.state==='done'?'[x]':x.state==='now'?'[&gt;]':'[ ]')+' '+esc(x.name)).join(' &nbsp;')):'')+
+   (ws.length?row('CREW',ws.map(w=>esc(w.name)+(w.state==='done'?'':' *')).join(', ')):'')+
+   (p.live||p.building?row('BUILD',(p.live?'live '+esc(p.live):'')+(p.live&&p.building?' · ':'')+(p.building?'next '+esc(p.building):'')):'')+
+   '<div class="log" data-log></div><div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+waitHTML(p)+updHTML(p)+'</section>'}
+// Shop Floor: an andon board. The state is told three ways at once: the thick edge, the tint, and the word.
+function board(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),ls=linkState(p);
+  const [k,word]=isWait(p)?['blk','WAITING ON YOU']:isDone(p)?['rdy','DONE']:ls==='ok'?['run','RUNNING']:ls==='stale'||ls==='power'?['idle','QUIET']:['idle','NO REPORT'];
+  return '<section class="con board st-'+k+conCls(p)+'" data-id="'+esc(p.id)+'">'+cbtns(p)+
+   '<div class="bs">'+word+'</div><div class="bn">'+esc(p.name||p.id)+'</div><div class="bstep">'+esc(p.step||'Standing by')+'</div>'+
+   '<div class="bnums"><div class="bpct">'+(isDone(p)?'✓':pct+'<small>%</small>')+'</div><div class="beta">'+etaHTML(p)+'</div></div>'+
+   (isDone(p)?'':'<div class="bbar"><i style="width:'+pct+'%"></i></div>')+waitHTML(p)+updHTML(p)+'</section>'}
+// Minimal: a plain card
+function plain(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),[lc,lw]=lampOf(p),st=Array.isArray(p.stages)?p.stages:[],act=(Array.isArray(p.workers)?p.workers:[]).filter(w=>w.state!=='done').length;
+  return '<section class="con plain'+conCls(p)+'" data-id="'+esc(p.id)+'">'+cbtns(p)+
+   '<div class="pn1">'+esc(p.name||p.id)+(p.building?' · '+esc(p.building):'')+'</div><div class="pst">'+esc(p.step||'Standing by')+'</div>'+
+   (isDone(p)?'':'<div class="pbar"><i style="width:'+pct+'%"></i></div>')+
+   '<div class="pmeta"><span class="lamp lamp-'+lc+'"><i aria-hidden="true"'+(lc==='r'&&isWait(p)?' class="bl"':'')+'></i>'+lw+'</span>'+(isDone(p)?'':'<span>'+pct+'%</span>')+
+    '<span>'+etaHTML(p).replace(/<div/g,'<span').replace(/<\/div>/g,'</span>')+'</span>'+(act?'<span>'+act+' working</span>':'')+'</div>'+
+   (st.length?'<div class="pst2">'+st.map(x=>'<span class="'+(x.state==='done'?'dn':x.state==='now'?'nw':'')+'">'+esc(x.name)+'</span>').join('')+'</div>':'')+
+   (p.log?'<div class="log" data-log></div>':'')+waitHTML(p)+updHTML(p)+'</section>'}
+
 function card(p){
+  if(isMini(p))return mini(p);
+  if(theme==='cockpit')return car(p);
+  if(theme==='mission')return term(p);
+  if(theme==='andon')return board(p);
+  if(theme==='minimal')return plain(p);
   const solo=route().id;
   const id=esc(p.id), ls=linkState(p), wait=!!(p.waiting&&String(p.waiting).trim());
   const pct=Math.max(0,Math.min(100,Number(p.pct)||0)), lit=Math.round(pct/5);
@@ -95,12 +185,12 @@ function card(p){
   let ft;
   if(wait)ft='<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span>'+'<button class="ob" data-reply>Reply</button></div>'+decHTML(p,false);
   else if(ls==='power')ft='<div class="ft s">Holding position on reserve power. Warp returns at '+esc(hm(new Date(power.until)))+'.</div>';
-  else if(ls!=='ok')ft='<div class="ft s">'+(ls==='stale'?'No report for a while. Hailing the crew…':'Link down. Last report '+esc(upd?ago(Date.now()-upd):'unknown')+'.')+'</div>';
+  else if(ls!=='ok')ft='<div class="ft s">'+(ls==='stale'?'No report for a while. Hailing the crew…':'Link down. Last report '+(upd?'<span data-ago="'+upd+'"></span>':'unknown')+'.')+'</div>';
   else if(pct>=100&&!p.building)ft='<div class="ft">Mission complete. Standing by, Captain.</div>';
   else ft='<div class="ft">All systems nominal. No input required, Captain.</div>';
   const eta=Date.parse(p.eta);
   return '<section class="con'+(isDone(p)?' fin':'')+(wait?' wait':'')+(ls!=='ok'&&!wait?' stale':'')+'" data-id="'+id+'">'+
-   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(solo?'':'<button class="pop" data-focus title="Show only this console">Focus ⤢</button>')+'<div class="el"></div><div class="tb"></div>'+
+   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(solo?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p)+'<div class="el"></div><div class="tb"></div>'+
    '<div class="side">'+
     '<button class="pl a" data-d="rel">REL '+esc(p.live||'—')+'</button>'+
     '<button class="pl b" data-d="bld">NEXT '+esc(p.building||'—')+'</button>'+
@@ -125,7 +215,7 @@ function card(p){
     '</div></div>'+
     '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+
     ft+
-    '<div class="upd">Last report '+esc(upd?hm(new Date(upd))+' ('+ago(Date.now()-upd)+')':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'+
+    updHTML(p)+
    '</div>'+
    '<div class="eb"></div><div class="bb"></div></section>'}
 
@@ -234,6 +324,7 @@ function render(){
     if(split){g2.className=cls(B.length);for(const n of patch(g2,B,make))fresh.add(n);$('deck1').classList.add('on');$('deck2').classList.add('on')}}
   hiddenBar();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+  const db=$('denseBtn');if(db){db.setAttribute('aria-pressed',String(dense));db.hidden=view!=='consoles'}
   $('ttl').textContent=wd('title');$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
@@ -271,6 +362,7 @@ $('upd').addEventListener('click',e=>{if(e.target.closest('[data-seen]')){justUp
 $('decks').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=e.target.closest('.tile,.row,.con');if(t&&e.target===t)go(t.dataset.id)}});
 addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();fullBtn.onclick()}else if(e.key==='Escape'&&route().id&&!document.fullscreenElement&&!e.target.closest('textarea')){window.history.replaceState(null,'',location.pathname+location.search);render()}});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;window.fleet.setView({view});if(location.hash)window.history.replaceState(null,'',location.pathname);render()});
+$('denseBtn').onclick=()=>{dense=!dense;sized={};window.fleet.setView({dense});render()};
 $('ptabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(route().id,b.dataset.tab)});
 $('hidBar').addEventListener('click',async e=>{
   if(e.target.id==='tgHid'){showHid=!showHid;armed=null;hiddenBar();return}
@@ -283,7 +375,8 @@ $('decks').addEventListener('click',e=>{
   const card=e.target.closest('[data-id]');if(!card)return;const id=card.dataset.id,p=projects.find(q=>q.id===id);if(!p)return;const solo=route().id===id;
   if(e.target.closest('[data-reply]')){go(id,'reply');return}
   if(e.target.closest('[data-x]')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');if(solo)window.history.replaceState(null,'',location.pathname);render();return}
-  if(e.target.closest('[data-focus]')){go(id);return}
+  if(e.target.closest('[data-solo]')){go(id);return}
+  if(e.target.closest('[data-more]')){sized[id]=isMini(p)?'full':'mini';render();return}
   const b=e.target.closest('.pl');
   if(b){const k=b.dataset.d;if(k==='wait'){go(id,'reply');return}if(k==='hist'){go(id,'log');return}
     const m=detail(p,k);if(!solo){open[id]=m;go(id);return}
@@ -348,6 +441,7 @@ $('pane').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 function crewFade(cl){cl.classList.toggle('fd',cl.scrollTop>2)}
 $('decks').addEventListener('scroll',e=>{if(e.target.matches&&e.target.matches('[data-crewl]'))crewFade(e.target)},true);
 function tick(){
+  document.querySelectorAll('[data-ago]').forEach(e=>{const t=ago(Date.now()-Number(e.dataset.ago));if(e.textContent!==t)e.textContent=t});
   document.querySelectorAll('[data-cd]').forEach(e=>{e.textContent=String(Math.max(0,Math.ceil((Number(e.dataset.cd)-Date.now())/1000)))});
   const n=new Date();$('clk').textContent=hm(n);$('sdt').textContent='Stardate '+stardate();
   // Ahead of the ETA: a countdown. Past it: LATE and by how much, and the line under it says why, so a stale
@@ -364,6 +458,10 @@ let lastStale='';setInterval(()=>{const k=projects.map(p=>linkState(p)+gone(p)).
 
 
 
+// A rebuilt console's radar sweep and blinking lights join the running beat instead of starting over.
+const BEAT={sw:3000,bl:900};
+new MutationObserver(ms=>{const t=performance.now();for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;
+  for(const e of [n,...n.querySelectorAll('.sw,.bl')]){const k=e.classList&&(e.classList.contains('sw')?'sw':e.classList.contains('bl')?'bl':'');if(k)e.style.animationDelay=(-(t%BEAT[k]))+'ms'}}}).observe(document.body,{childList:true,subtree:true});
 /* live feed from the app */
 let feed={ok:false,error:'Connecting…'};
 function tool(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;$('tools').appendChild(b);return b}
@@ -389,7 +487,7 @@ function showNote(){const n=$('note');
 window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
   if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));
   projects=list||[];feed=f||feed;
-  if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.motion=motion?'on':'off'}
+  if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';color=st.color||'';dense=st.dense===true;document.documentElement.dataset.color=color;motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.color=color;carRGB=(getComputedStyle(document.documentElement).getPropertyValue('--carrgb')||'255 45 45').trim()||'255 45 45';document.documentElement.dataset.motion=motion?'on':'off'}
   if(dm)dismissed={...dm};if(mk)marked={...mk};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
   showNote();
   lastStale=projects.map(p=>linkState(p)+gone(p)).join();render()});

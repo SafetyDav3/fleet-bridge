@@ -57,7 +57,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .wait .ttl{color:var(--rd)}
 .eta{font-size:26px;font-weight:700;color:var(--sk);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;line-height:1.05}
 .eta.late{color:#f3c55a;font-size:20px}.eta.fin{color:var(--gn);font-size:20px}.etasub{white-space:nowrap}
-:root[data-theme=daylight] .eta.late{color:#9a6100}
+:root[data-theme=bridge][data-color=daylight] .eta.late{color:#9a6100}
 .seg{display:flex;gap:3px;margin:10px 0 4px}
 .sg{flex:1;height:16px;border-radius:3px;border:1px solid var(--ln);background:var(--pn)}
 .sg.on{background:var(--or);border-color:var(--or)}
@@ -92,11 +92,11 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 
 /* themes */
 :root{--on:#05060c;--card:rgba(5,6,12,.9)}
-:root[data-theme=deep]{--bg:#020814;--ink:#e6f1ff;--mut:#8aa0bf;--or:#4fc3f7;--li:#8c9bff;--sk:#a8f0ff;--pn:#071733;--ln:#17305a;--card:rgba(3,12,30,.82)}
-:root[data-theme=daylight]{color-scheme:light;--bg:#eef1f6;--ink:#17181f;--mut:#5b6170;--or:#d9711a;--li:#8a5cc7;--sk:#2f6fd6;--rd:#d93a2f;--gn:#23863c;--pn:#f6f7fb;--ln:#d4d8e2;--on:#ffffff;--card:#ffffff}
+:root[data-theme=bridge][data-color=deep]{--bg:#020814;--ink:#e6f1ff;--mut:#8aa0bf;--or:#4fc3f7;--li:#8c9bff;--sk:#a8f0ff;--pn:#071733;--ln:#17305a;--card:rgba(3,12,30,.82)}
+:root[data-theme=bridge][data-color=daylight]{color-scheme:light;--bg:#eef1f6;--ink:#17181f;--mut:#5b6170;--or:#d9711a;--li:#8a5cc7;--sk:#2f6fd6;--rd:#d93a2f;--gn:#23863c;--pn:#f6f7fb;--ln:#d4d8e2;--on:#ffffff;--card:#ffffff}
 :root[data-theme=minimal]{--bg:#15171c;--ink:#e9eaee;--mut:#9599a6;--or:#7aa7ff;--li:#3a3f4b;--sk:#7aa7ff;--pn:#1d2027;--ln:#2c303a;--on:#0f1115;--card:#1b1e24}
-:root[data-theme=daylight] .con{box-shadow:0 1px 3px rgba(20,24,40,.12)}
-:root[data-theme=daylight] #sky,:root[data-theme=minimal] #sky{display:none}
+:root[data-theme=bridge][data-color=daylight] .con{box-shadow:0 1px 3px rgba(20,24,40,.12)}
+:root[data-theme=bridge][data-color=daylight] #sky,:root[data-theme=minimal] #sky{display:none}
 :root[data-theme=minimal] body{font-family:system-ui,'Segoe UI',sans-serif;text-transform:none;letter-spacing:0}
 :root[data-theme=minimal] .el,:root[data-theme=minimal] .tb,:root[data-theme=minimal] .eb,:root[data-theme=minimal] .bb,:root[data-theme=minimal] .hd .elb{display:none}
 :root[data-theme=minimal] .con{grid-template-columns:96px minmax(0,1fr);border:1px solid var(--ln)}
@@ -178,7 +178,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .warp .wx:hover,.warp .wx:focus-visible{background:var(--am);color:#1a1200;outline:none}
 .warp:not(.slim) .wcd,.warp.ask .wset{margin-right:34px}
 .warp.slim{display:flex;gap:14px;align-items:center;padding:8px 14px;border-radius:18px;font-size:14px}.warp.slim>span:nth-child(2){margin-left:auto;color:var(--am)}.warp.slim .eta{font-size:18px;display:inline}
-:root[data-theme=daylight] .warp{--am:#9a6100}:root[data-theme=daylight] .ft.s,:root[data-theme=daylight] .tmsg.s{color:#9a6100}:root[data-theme=daylight] .warp .k b{color:#fff}
+:root[data-theme=bridge][data-color=daylight] .warp{--am:#9a6100}:root[data-theme=bridge][data-color=daylight] .ft.s,:root[data-theme=bridge][data-color=daylight] .tmsg.s{color:#9a6100}:root[data-theme=bridge][data-color=daylight] .warp .k b{color:#fff}
 @media(max-width:760px){.warp{grid-template-columns:1fr}.warp .core{display:none}.warp .wcd,.warp .wb{text-align:left;justify-content:flex-start}}
 /* two decks: Claude Code sessions on top, chats and Cowork projects below */
 .deck{display:flex;align-items:center;gap:10px;margin:18px 0 10px;font:700 14px Antonio,'Arial Narrow',sans-serif;letter-spacing:1.6px;text-transform:uppercase;color:var(--mut)}
@@ -209,22 +209,22 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 @media (max-width:640px){.pane .sent li{grid-template-columns:1fr}}
 
 /* Supercar: the driver's seat. Carbon weave, red stripe, shift lights on the progress bars, a digital speedo for the ETA */
-:root[data-theme=supercar]{--bg:#09090a;--ink:#f4f1ec;--mut:#9b9690;--or:#ff2d2d;--li:#ffb000;--sk:#e9e6e1;--rd:#ff3b30;--gn:#41e06b;--pn:#151517;--ln:#2a2a2e;--on:#0b0b0c;--card:rgba(20,20,22,.9)}
-:root[data-theme=supercar] body{background:repeating-linear-gradient(45deg,#0c0c0d 0 6px,#121214 6px 12px),#09090a;background-blend-mode:normal;font-style:oblique 8deg}
-:root[data-theme=supercar] #sky{opacity:.55}
-:root[data-theme=supercar] .hd .elb{background:linear-gradient(90deg,#ff2d2d,#b80f0f);border-radius:28px 0 0 28px}
-:root[data-theme=supercar] .hd .bar{background:linear-gradient(180deg,#1d1d20,#101012);color:var(--ink);border-bottom:3px solid #ff2d2d}
-:root[data-theme=supercar] .hd .clk{background:#101012;color:#ff2d2d;border:2px solid #ff2d2d;text-shadow:0 0 8px rgba(255,45,45,.6)}
-:root[data-theme=supercar] .con,:root[data-theme=supercar] .tile,:root[data-theme=supercar] .row,:root[data-theme=supercar] .pane{border:1px solid #2c2c30;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
-:root[data-theme=supercar] .el,:root[data-theme=supercar] .tb{background:linear-gradient(90deg,#ff2d2d,#8f0c0c)}:root[data-theme=supercar] .eb,:root[data-theme=supercar] .bb{background:#2a2a2e}
-:root[data-theme=supercar] .pl{background:#1e1e21;color:var(--ink);border-left:4px solid #ff2d2d}:root[data-theme=supercar] .pl.g{border-left-color:var(--gn)}:root[data-theme=supercar] .pl.y{border-left-color:var(--li)}:root[data-theme=supercar] .pl.r{background:#ff2d2d;color:#fff}
-:root[data-theme=supercar] .eta{color:#ff2d2d;font-family:'Consolas','Courier New',monospace;font-style:normal;text-shadow:0 0 10px rgba(255,45,45,.55)}:root[data-theme=supercar] .eta.fin{color:var(--gn);text-shadow:none}:root[data-theme=supercar] .eta.late{color:var(--li)}
-:root[data-theme=supercar] .ttl{color:var(--ink)}:root[data-theme=supercar] .wait .ttl{color:#ff3b30}
-:root[data-theme=supercar] .sg.on{background:var(--gn)}:root[data-theme=supercar] .sg.on:nth-child(n+12){background:var(--li)}:root[data-theme=supercar] .sg.on:nth-child(n+17){background:#ff2d2d}
-:root[data-theme=supercar] .mbar i{background:linear-gradient(90deg,#8f0c0c,#ff2d2d);box-shadow:0 0 8px rgba(255,45,45,.5)}
-:root[data-theme=supercar] .btn{background:#1e1e21;color:var(--ink);border:1px solid #3a3a3f}:root[data-theme=supercar] .btn.or{background:#ff2d2d;color:#fff;border-color:#ff2d2d}
-:root[data-theme=supercar] .deck b{background:#ff2d2d;color:#fff}:root[data-theme=supercar] #deck2 b{background:#2a2a2e;color:var(--ink)}:root[data-theme=supercar] .deck::after{background:#2a2a2e}
-:root[data-theme=supercar] textarea,:root[data-theme=supercar] .sent .tx,:root[data-theme=supercar] .phow,:root[data-theme=supercar] .plog{font-style:normal}
+:root[data-theme=cockpit]{--bg:#09090a;--ink:#f4f1ec;--mut:#9b9690;--or:var(--car);--li:#ffb000;--sk:#e9e6e1;--rd:var(--car);--gn:#41e06b;--pn:#151517;--ln:#2a2a2e;--on:#0b0b0c;--card:rgba(20,20,22,.9)}
+:root[data-theme=cockpit] body{background:repeating-linear-gradient(45deg,#0c0c0d 0 6px,#121214 6px 12px),#09090a;background-blend-mode:normal;font-style:oblique 8deg}
+:root[data-theme=cockpit] #sky{opacity:.55}
+:root[data-theme=cockpit] .hd .elb{background:linear-gradient(90deg,var(--car),var(--cardk));border-radius:28px 0 0 28px}
+:root[data-theme=cockpit] .hd .bar{background:linear-gradient(180deg,#1d1d20,#101012);color:var(--ink);border-bottom:3px solid var(--car)}
+:root[data-theme=cockpit] .hd .clk{background:#101012;color:var(--car);border:2px solid var(--car);text-shadow:0 0 8px rgb(var(--carrgb) / .6)}
+:root[data-theme=cockpit] .con,:root[data-theme=cockpit] .tile,:root[data-theme=cockpit] .row,:root[data-theme=cockpit] .pane{border:1px solid #2c2c30;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+:root[data-theme=cockpit] .el,:root[data-theme=cockpit] .tb{background:linear-gradient(90deg,var(--car),var(--cardk))}:root[data-theme=cockpit] .eb,:root[data-theme=cockpit] .bb{background:#2a2a2e}
+:root[data-theme=cockpit] .pl{background:#1e1e21;color:var(--ink);border-left:4px solid var(--car)}:root[data-theme=cockpit] .pl.g{border-left-color:var(--gn)}:root[data-theme=cockpit] .pl.y{border-left-color:var(--li)}:root[data-theme=cockpit] .pl.r{background:var(--car);color:#fff}
+:root[data-theme=cockpit] .eta{color:var(--car);font-family:'Consolas','Courier New',monospace;font-style:normal;text-shadow:0 0 10px rgb(var(--carrgb) / .55)}:root[data-theme=cockpit] .eta.fin{color:var(--gn);text-shadow:none}:root[data-theme=cockpit] .eta.late{color:var(--li)}
+:root[data-theme=cockpit] .ttl{color:var(--ink)}:root[data-theme=cockpit] .wait .ttl{color:var(--car)}
+:root[data-theme=cockpit] .sg.on{background:var(--gn)}:root[data-theme=cockpit] .sg.on:nth-child(n+12){background:var(--li)}:root[data-theme=cockpit] .sg.on:nth-child(n+17){background:var(--car)}
+:root[data-theme=cockpit] .mbar i{background:linear-gradient(90deg,var(--cardk),var(--car));box-shadow:0 0 8px rgb(var(--carrgb) / .5)}
+:root[data-theme=cockpit] .btn{background:#1e1e21;color:var(--ink);border:1px solid #3a3a3f}:root[data-theme=cockpit] .btn.or{background:var(--car);color:#fff;border-color:var(--car)}
+:root[data-theme=cockpit] .deck b{background:var(--car);color:#fff}:root[data-theme=cockpit] #deck2 b{background:#2a2a2e;color:var(--ink)}:root[data-theme=cockpit] .deck::after{background:#2a2a2e}
+:root[data-theme=cockpit] textarea,:root[data-theme=cockpit] .sent .tx,:root[data-theme=cockpit] .phow,:root[data-theme=cockpit] .plog{font-style:normal}
 @keyframes blink{50%{opacity:.25}}
 /* No breathing glows: a big soft shadow that changes every frame was the costliest thing on screen. The red border,
    the red glow and the blinking INPUT REQ say "waiting" without it. */
@@ -245,24 +245,25 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 /* Contrast (WCAG 2.2 AA): small words at 4.5:1 or better in every theme, checked with axe. --rd stays the accent;
    --rdf is the deeper red behind white words. Daylight's colours are one step darker so white words read on them. */
 :root{--rdf:#d32f2f}
-:root[data-theme=daylight]{--or:#b3560a;--li:#7a4cb7;--sk:#2a62c4;--gn:#1d7a34;--rdf:#c62828}
-:root[data-theme=supercar]{--rdf:#d0201a}
-#alert .al,.ft.w,.tmsg.w,.r,:root[data-theme=supercar] .pl.r,:root[data-theme=supercar] .btn.or{background:var(--rdf)}
-:root[data-theme=supercar] .btn.or{border-color:var(--rdf)}
+:root[data-theme=bridge][data-color=daylight]{--or:#b3560a;--li:#7a4cb7;--sk:#2a62c4;--gn:#1d7a34;--rdf:#c62828}
+:root[data-theme=cockpit]{--rdf:#d0201a}
+#alert .al,.ft.w,.tmsg.w,.r,:root[data-theme=cockpit] .pl.r{background:var(--rdf)}
+:root[data-theme=cockpit] .btn.or{background:var(--carbtn)}
+:root[data-theme=cockpit] .btn.or{border-color:var(--carbtn)}
 .ob,#alert .ab[data-chat]{color:var(--rdf)}
-:root[data-theme=daylight] .pl,:root[data-theme=daylight] .btn.or,:root[data-theme=daylight] .hd .bar,:root[data-theme=daylight] .hd .clk,:root[data-theme=daylight] #cnt,:root[data-theme=daylight] #sdt,:root[data-theme=daylight] #bld{color:#fff}
-:root[data-theme=daylight] .pl.y{color:#17181f}
+:root[data-theme=bridge][data-color=daylight] .pl,:root[data-theme=bridge][data-color=daylight] .btn.or,:root[data-theme=bridge][data-color=daylight] .hd .bar,:root[data-theme=bridge][data-color=daylight] .hd .clk,:root[data-theme=bridge][data-color=daylight] #cnt,:root[data-theme=bridge][data-color=daylight] #sdt,:root[data-theme=bridge][data-color=daylight] #bld{color:#fff}
+:root[data-theme=bridge][data-color=daylight] .pl.y{color:#17181f}
 :root[data-theme=minimal] .pl.b,:root[data-theme=minimal] #deck2 b{color:var(--ink)}
-:root[data-theme=supercar] #bld{color:#ff8a80}
+:root[data-theme=cockpit] #bld{color:#ff8a80}
 /* finished work fades by colour, not by see-through, so its words stay readable */
 .con.fin,.tile.fin,.row.fin{opacity:.9;filter:grayscale(.65)}
 .hd h1{font:inherit;margin:0;letter-spacing:inherit}
-:root[data-theme=daylight] .hd .bar small,:root[data-theme=daylight] .hd .clk span,:root[data-theme=daylight] .hd .clk em{opacity:1}
+:root[data-theme=bridge][data-color=daylight] .hd .bar small,:root[data-theme=bridge][data-color=daylight] .hd .clk span,:root[data-theme=bridge][data-color=daylight] .hd .clk em{opacity:1}
 #note.down{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;border:2px solid #f3c55a;border-radius:14px;background:var(--pn);color:var(--ink);font-size:15px}
 #note.down b{font-weight:700}#note.down .nb{display:flex;gap:8px;margin-left:auto}
-:root[data-theme=daylight] #note.down{border-color:#9a6100}
-:root[data-theme=daylight] .con.fin,:root[data-theme=daylight] .tile.fin,:root[data-theme=daylight] .row.fin{opacity:1}
-:root[data-theme=supercar] #deck1 b{background:var(--rdf)}
+:root[data-theme=bridge][data-color=daylight] #note.down{border-color:#9a6100}
+:root[data-theme=bridge][data-color=daylight] .con.fin,:root[data-theme=bridge][data-color=daylight] .tile.fin,:root[data-theme=bridge][data-color=daylight] .row.fin{opacity:1}
+:root[data-theme=cockpit] #deck1 b{background:var(--carbtn)}
 /* decisions: big, plain, one tap each */
 .dec{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;text-transform:none;letter-spacing:0}
 .opt{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:10px 14px;border-radius:12px;border:2px solid var(--ln);background:var(--pn);color:var(--ink);cursor:pointer;text-align:left;font:600 15px/1.3 system-ui,'Segoe UI',sans-serif}
@@ -275,6 +276,161 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .dec.pend{align-items:center;gap:12px;padding:10px 14px;border:2px dashed var(--or);border-radius:12px;font-size:15px}.dec.pend span{flex:1}.dec.pend i{font-style:normal;font-variant-numeric:tabular-nums}
 .dsent{flex-basis:100%;font-size:13px;color:var(--mut)}
 :root[data-theme=minimal] .opt b,:root[data-theme=minimal] .opt em{font-family:system-ui,sans-serif}
+/* ---- the radar: the sweep turns on the same centre as the rings, its bright edge leading and the trail behind ---- */
+.crew .radar svg{width:100%;height:100%}
+.radar .sw{inset:4%;background:conic-gradient(from 0deg,transparent 0deg 290deg,rgba(143,184,255,0) 290deg,rgba(143,184,255,.28) 352deg,rgba(190,215,255,.85) 359deg,transparent 360deg)}
+:root[data-theme=bridge][data-color=daylight] .radar .sw{background:conic-gradient(from 0deg,transparent 0deg 290deg,rgba(42,98,196,0) 290deg,rgba(42,98,196,.22) 352deg,rgba(42,98,196,.75) 359deg,transparent 360deg)}
+:root[data-theme=cockpit] .radar .sw{background:conic-gradient(from 0deg,transparent 0deg 290deg,rgb(var(--carrgb) / 0) 290deg,rgb(var(--carrgb) / .28) 352deg,rgb(var(--carrgb) / .9) 359deg,transparent 360deg)}
+
+/* ---- More / Less on every console ---- */
+.more{position:absolute;top:18px;right:118px;z-index:2;min-height:28px;cursor:pointer;font:600 12px Antonio,sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--sk);border:1px solid var(--ln);border-radius:14px;padding:3px 10px;background:var(--pn)}
+.more:hover,.more:focus-visible{border-color:var(--sk);outline:none}
+#denseBtn[aria-pressed=true]{background:var(--sk);color:var(--on);border-color:var(--sk)}
+:root[data-theme=minimal] .more{font-family:system-ui,sans-serif;text-transform:none;letter-spacing:0}
+
+/* ---- Compact: one line per console ---- */
+.con.mini{display:block;padding:10px 14px;border-radius:14px;border:2px solid var(--ln)}
+.con.mini.wait{border-color:var(--rd)}.con.mini.stale{border-color:#f3c55a66}
+.mini .mrow{display:grid;grid-template-columns:auto minmax(0,1fr) 110px auto auto auto;gap:14px;align-items:center}
+.con.mini{align-self:start}
+#denseBtn{margin-left:10px}
+.mini .more,.mini .x{position:static}
+.lamp{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:52px;font:700 11px/1 Antonio,sans-serif;letter-spacing:1px;color:var(--mut)}
+.lamp i{width:14px;height:14px;border-radius:50%;background:var(--gn);box-shadow:0 0 8px var(--gn)}
+.lamp-y i{background:#f3c55a;box-shadow:0 0 8px #f3c55a}.lamp-r i{background:var(--rd);box-shadow:0 0 10px var(--rd)}
+.mnm{min-width:0}.mnm b{display:block;font-size:15px;color:var(--mut);letter-spacing:1px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mnm span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:19px;line-height:1.15;font-weight:700;color:var(--or);overflow-wrap:anywhere}
+.mini.wait .mnm span{color:var(--rd)}
+.mpct{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut)}.mbar{display:block;height:8px;border-radius:4px;background:var(--ln);overflow:hidden}.mbar i{display:block;height:100%;background:var(--or)}
+.mini .meta{text-align:right;min-width:110px}.mini .eta{font-size:22px}.mini .etasub{font-size:12px}
+.mini .ft.w{margin-top:10px}
+@media(max-width:760px){.mini .mrow{grid-template-columns:auto minmax(0,1fr) auto auto}.mini .mpct,.mini .meta{display:none}}
+:root[data-theme=minimal] .lamp,:root[data-theme=minimal] .mnm b{font-family:system-ui,sans-serif;text-transform:none;letter-spacing:0}
+
+/* ---- Supercar: an instrument cluster with a heads-up display ---- */
+:root[data-theme=cockpit]{--hud:#e9f6ff}
+:root[data-theme=cockpit] body::after{content:'';position:fixed;left:-60%;right:-60%;bottom:-6vh;height:48vh;pointer-events:none;z-index:0;opacity:.5;
+  background:repeating-linear-gradient(90deg,rgb(var(--carrgb) / .35) 0 1px,transparent 1px 90px),repeating-linear-gradient(0deg,rgb(var(--carrgb) / .3) 0 1px,transparent 1px 70px);
+  transform:perspective(420px) rotateX(72deg);transform-origin:bottom;-webkit-mask-image:linear-gradient(to top,#000 10%,transparent);mask-image:linear-gradient(to top,#000 10%,transparent);animation:road 1.1s linear infinite}
+@keyframes road{to{background-position:0 0,0 70px}}
+:root[data-theme=cockpit] .hd .bar{clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,22px 100%);background:linear-gradient(180deg,rgba(233,246,255,.08),rgba(233,246,255,0));border:0;border-bottom:2px solid var(--car);padding:0 34px;box-shadow:inset 0 1px 0 rgba(233,246,255,.25)}
+:root[data-theme=cockpit] .hd .clk{font-family:'JetBrains Mono',Consolas,monospace;font-style:normal;background:rgba(10,10,12,.85)}
+:root[data-theme=cockpit] .con.car{display:block;padding:20px 22px 16px;border-radius:26px 26px 26px 8px;background:radial-gradient(130% 120% at 12% 0%,#1c1c21 0,#0b0b0d 62%);border:1px solid #2c2c30;font-style:normal;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px rgba(0,0,0,.6)}
+:root[data-theme=cockpit] .con.car::before,:root[data-theme=cockpit] .con.car::after{content:'';position:absolute;width:22px;height:22px;border:2px solid rgba(233,246,255,.35);pointer-events:none}
+:root[data-theme=cockpit] .con.car::before{top:8px;left:8px;border-right:0;border-bottom:0}:root[data-theme=cockpit] .con.car::after{bottom:8px;right:8px;border-left:0;border-top:0}
+:root[data-theme=cockpit] .con.car.wait{border-color:var(--car);box-shadow:0 0 0 1px var(--car),0 0 28px rgb(var(--carrgb) / .35)}
+.car .dash{display:grid;grid-template-columns:180px minmax(0,1fr) minmax(150px,auto);gap:22px;align-items:center;margin-top:34px}
+.car .gauge svg{width:180px;height:180px;display:block;filter:drop-shadow(0 0 12px rgb(var(--carrgb) / .25))}
+.car .trk{fill:none;stroke:#26262b;stroke-width:9;stroke-linecap:round}.car .val{fill:none;stroke:var(--car);stroke-width:9;stroke-linecap:round;filter:drop-shadow(0 0 6px rgb(var(--carrgb) / .8))}
+.car .tk{stroke:#5b5a60;stroke-width:1.2}.car .tk.m{stroke:#d9d6d0;stroke-width:2.2}.car .tk.hot{stroke:var(--car2)}
+.car .gn{fill:#b9b5ae;font:600 11px 'JetBrains Mono',Consolas,monospace;text-anchor:middle}
+.car .ndl{stroke:#fff;stroke-width:3.2;stroke-linecap:round;filter:drop-shadow(0 0 4px rgba(255,255,255,.7))}.car .hub{fill:var(--car);stroke:#0b0b0d;stroke-width:3}
+.car .gv{fill:#fff;font:700 32px 'JetBrains Mono',Consolas,monospace;text-anchor:middle}.car .gl{fill:#9b9690;font:600 10px 'JetBrains Mono',Consolas,monospace;letter-spacing:2px;text-anchor:middle}
+.car .sub{color:#9b9690}.car .ttl{font-size:26px;color:var(--ink)}.car.wait .ttl{color:var(--car2)}
+.car .revs{display:flex;gap:7px;margin:14px 0 10px}.car .rv{width:17px;height:17px;border-radius:50%;background:#1c1c20;border:1px solid #34343a}
+.car .rv.on.g{background:#41e06b;box-shadow:0 0 10px #41e06b}.car .rv.on.y{background:#ffb000;box-shadow:0 0 10px #ffb000}.car .rv.on.r{background:var(--car);box-shadow:0 0 12px var(--car)}
+.car .rd{text-align:right}.car .rd .eta{font-size:34px}
+.car .gear{display:inline-flex;flex-direction:column;align-items:center;border:2px solid #3a3a40;border-radius:14px;padding:6px 16px;margin-bottom:10px;background:#0e0e10}
+.car .gear b{font:700 48px/1 'JetBrains Mono',Consolas,monospace;color:#fff;text-shadow:0 0 12px rgba(255,255,255,.35)}.car .gear small{font:600 11px 'JetBrains Mono',monospace;letter-spacing:1.5px;text-transform:uppercase;color:#9b9690}
+.car .lamps{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+:root[data-theme=cockpit] .car .lp{min-height:34px;padding:6px 12px;border-radius:9px;border:1px solid #2a2a2e;background:#121214;color:#8f8b85;font:700 12px 'JetBrains Mono',Consolas,monospace;letter-spacing:1.5px;text-align:center;font-style:normal}
+:root[data-theme=cockpit] .car .lp.on.r{background:#3a0b0b;border-color:var(--car);color:#fff;box-shadow:0 0 14px rgb(var(--carrgb) / .55)}
+:root[data-theme=cockpit] .car .lp.on.g{background:#0b2a14;border-color:#41e06b;color:#dfffe7;box-shadow:0 0 12px rgba(65,224,107,.4)}
+:root[data-theme=cockpit] .car .lp.on.y{background:#2e2205;border-color:#ffb000;color:#fff2d0;box-shadow:0 0 12px rgba(255,176,0,.4)}
+:root[data-theme=cockpit] .car .lp.on.c{background:#06252d;border-color:#36d6f0;color:#dcf8ff;box-shadow:0 0 12px rgba(54,214,240,.4)}
+:root[data-theme=cockpit] .car .lp.on.w{background:#1d1d22;border-color:#e9e6e1;color:#fff}
+.car .det{margin-top:10px}.car .upd{margin-top:10px}.car .ft.w{margin-top:14px}
+@media(max-width:900px){.car .dash{grid-template-columns:130px minmax(0,1fr)}.car .gauge svg{width:130px;height:130px}.car .rd{grid-column:1/-1;display:flex;gap:16px;align-items:center;justify-content:flex-start;text-align:left}.car .gear{margin:0}}
+:root[data-theme=cockpit] .con.mini{background:linear-gradient(90deg,#141417,#0c0c0e);border-color:#2c2c30;font-style:normal}
+:root[data-theme=cockpit] .lamp{font-family:'JetBrains Mono',Consolas,monospace}
+:root[data-theme=cockpit] .mbar i{background:linear-gradient(90deg,var(--cardk),var(--car));box-shadow:0 0 6px rgb(var(--carrgb) / .6)}
+
+/* ================= five themes, each with its own colours =================
+   Bridge (a starship's LCARS bridge, the default) · Cockpit (a supercar's instrument cluster and HUD) ·
+   Mission Control (a 1960s flight-control terminal) · Shop Floor (an andon board you read across the room) · Minimal */
+:root[data-theme=bridge][data-color=redalert]{--or:#ff7043;--li:#ff5252;--sk:#ffab91;--rd:#ff1744;--rdf:#c62828;--pn:#1a0707;--ln:#4a1616;--card:rgba(22,5,5,.86)}
+:root[data-theme=bridge][data-color=redalert] .hd .elb,:root[data-theme=bridge][data-color=redalert] .el{animation:redalert 1.6s steps(2,jump-none) infinite}
+@keyframes redalert{50%{filter:brightness(.55)}}
+
+:root[data-theme=cockpit]{--car:#ff2d2d;--carrgb:255 45 45;--car2:#ff5a52;--cardk:#8f0c0c;--carbtn:#d0201a;--rd:#ff3b30;--rdf:#d0201a}
+:root[data-theme=cockpit][data-color=blue]{--car:#2d8cff;--carrgb:45 140 255;--car2:#6aaeff;--cardk:#0c3f8f;--carbtn:#1d63c9}
+:root[data-theme=cockpit][data-color=green]{--car:#22d07a;--carrgb:34 208 122;--car2:#5be39c;--cardk:#0c6b3a;--carbtn:#08804a}
+:root[data-theme=cockpit][data-color=amber]{--car:#ffae00;--carrgb:255 174 0;--car2:#ffc94d;--cardk:#7a4b00;--carbtn:#9e5c00}
+
+/* ---- the plain-header themes: no LCARS elbows ---- */
+:root[data-theme=mission] .el,:root[data-theme=mission] .tb,:root[data-theme=mission] .eb,:root[data-theme=mission] .bb,:root[data-theme=mission] .hd .elb,
+:root[data-theme=andon] .el,:root[data-theme=andon] .tb,:root[data-theme=andon] .eb,:root[data-theme=andon] .bb,:root[data-theme=andon] .hd .elb{display:none}
+:root[data-theme=mission] .hd,:root[data-theme=andon] .hd{grid-template-columns:1fr auto}
+:root[data-theme=mission] #sky,:root[data-theme=andon] #sky,:root[data-theme=minimal] #sky,:root[data-theme=bridge][data-color=daylight] #sky{display:none}
+
+/* ---- Mission Control: a phosphor terminal ---- */
+:root[data-theme=mission]{color-scheme:dark;--ph:#33ff66;--phd:#1fae47;--phrgb:51 255 102;--bg:#040704;--ink:var(--ph);--mut:var(--phd);--or:var(--ph);--li:var(--phd);--sk:var(--ph);--gn:var(--ph);--rd:#ff5f56;--rdf:#b3261e;--pn:#071107;--ln:#14502a;--on:#040704;--card:#061006}
+:root[data-theme=mission][data-color=amber]{--ph:#ffb000;--phd:#c99000;--phrgb:255 176 0;--bg:#0a0703;--pn:#120c04;--ln:#5a3e06;--on:#0a0703;--card:#0e0a04}
+:root[data-theme=mission][data-color=white]{--ph:#e8e8e8;--phd:#9a9a9a;--phrgb:232 232 232;--bg:#08080a;--pn:#101013;--ln:#45454c;--on:#08080a;--card:#0c0c0e}
+:root[data-theme=mission] body{font-family:'JetBrains Mono',Consolas,monospace;letter-spacing:0;text-shadow:0 0 6px rgb(var(--phrgb) / .45)}
+:root[data-theme=mission] body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:6;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
+:root[data-theme=mission] .hd .bar,:root[data-theme=mission] .hd .clk{background:transparent;border:2px solid var(--ph);border-radius:0;color:var(--ph);font-family:inherit}
+:root[data-theme=mission] .hd .bar small,:root[data-theme=mission] .hd .clk span,:root[data-theme=mission] .hd .clk em{color:var(--phd);opacity:1}
+:root[data-theme=mission] .btn,:root[data-theme=mission] .chip,:root[data-theme=mission] .more,:root[data-theme=mission] .pop,:root[data-theme=mission] .x,:root[data-theme=mission] .ob,:root[data-theme=mission] #alert .ab,:root[data-theme=mission] #alert .ax{font-family:'JetBrains Mono',Consolas,monospace;border-radius:0;background:transparent;color:var(--ph);border:1px solid var(--ph);letter-spacing:0;text-shadow:inherit}
+:root[data-theme=mission] .btn:hover,:root[data-theme=mission] .chip:hover,:root[data-theme=mission] .chip[aria-pressed=true],:root[data-theme=mission] .btn.or,:root[data-theme=mission] #denseBtn[aria-pressed=true]{background:var(--ph);color:var(--bg);text-shadow:none}
+:root[data-theme=mission] #alert .al{background:transparent;border:2px solid var(--rd);border-radius:0;color:var(--rd)}
+:root[data-theme=mission] #alert .ab,:root[data-theme=mission] #alert .ax{color:var(--rd);border-color:var(--rd)}
+:root[data-theme=mission] .deck b{background:transparent;border:1px solid var(--ph);border-radius:0;color:var(--ph)}:root[data-theme=mission] .deck::after{background:var(--ln)}
+:root[data-theme=mission] .ft.w,:root[data-theme=mission] .tmsg.w{background:transparent;border:1px dashed var(--rd);border-radius:0;color:var(--rd)}
+:root[data-theme=mission] .ob{color:var(--rd);border-color:var(--rd)}
+:root[data-theme=mission] .opt,:root[data-theme=mission] .pane,:root[data-theme=mission] .pq,:root[data-theme=mission] textarea,:root[data-theme=mission] .con.mini,:root[data-theme=mission] .empty,:root[data-theme=mission] .tile,:root[data-theme=mission] .row,:root[data-theme=mission] #note.down{border-radius:0;font-family:'JetBrains Mono',Consolas,monospace}
+:root[data-theme=mission] .opt b,:root[data-theme=mission] .opt em{font-family:inherit}
+:root[data-theme=mission] .pq.w{background:transparent;border:2px solid var(--rd);color:var(--rd)}
+.con.term{display:block;padding:16px 18px;border-radius:0;border:1px solid var(--ln);background:var(--card);font:15px/1.6 'JetBrains Mono',Consolas,monospace;text-transform:uppercase}
+.con.term.wait{border-color:var(--rd)}
+.term .tt{display:flex;gap:12px;align-items:baseline;padding-right:210px;margin-bottom:6px}.term .tt b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.term .ts{white-space:nowrap}.term .ts-r{color:var(--rd)}.term .ts-y{color:var(--mut)}
+.term .tr{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px}.term .tk{color:var(--mut)}.term .tv{overflow-wrap:anywhere;text-transform:none}
+.term .tv .eta{display:inline;font:inherit;color:inherit}.term .tv .etasub{display:inline;margin-left:10px;color:var(--mut)}
+.term .tb{letter-spacing:1px}.term .log{margin:6px 0 0;background:transparent;border-left:2px solid var(--ln);text-transform:none}
+.term .cur{display:inline-block;width:.62em;height:1.05em;margin-left:6px;vertical-align:-3px;background:var(--ph)}
+.term .ft.w,.term .upd,.term .dec{text-transform:none}
+
+/* ---- Shop Floor: an andon board, readable across the room ---- */
+:root[data-theme=andon]{color-scheme:dark;--bg:#0b0c0f;--ink:#f5f5f5;--mut:#a0a6b4;--or:#ffb020;--li:#3a3f4b;--sk:#7cb4ff;--gn:#3ddc84;--rd:#ff4d4d;--rdf:#c62828;--pn:#1a1d23;--ln:#2b2f38;--on:#0b0c0f;--card:#14161b;--s-run:#3ddc84;--s-rdy:#7cb4ff;--s-blk:#ff4d4d;--s-idle:#a0a6b4}
+:root[data-theme=andon][data-color=light]{color-scheme:light;--bg:#eceef2;--ink:#111317;--mut:#555b6a;--or:#9e5c00;--li:#d5d9e1;--sk:#1d5fd0;--gn:#16753a;--rd:#c62828;--rdf:#c62828;--pn:#ffffff;--ln:#d5d9e1;--on:#ffffff;--card:#ffffff;--s-run:#16753a;--s-rdy:#1d5fd0;--s-blk:#c62828;--s-idle:#555b6a}
+:root[data-theme=andon] body{font-family:system-ui,'Segoe UI',sans-serif;letter-spacing:0;text-transform:none}
+:root[data-theme=andon] .hd .bar{background:var(--pn);color:var(--ink);border-radius:12px;font-weight:800}
+:root[data-theme=andon] .hd .clk{background:var(--pn);color:var(--ink);border-radius:12px}
+:root[data-theme=andon] .hd .bar small,:root[data-theme=andon] .hd .clk span,:root[data-theme=andon] .hd .clk em{color:var(--mut);opacity:1}
+:root[data-theme=andon] .btn,:root[data-theme=andon] .chip,:root[data-theme=andon] .more,:root[data-theme=andon] .pop,:root[data-theme=andon] .deck,:root[data-theme=andon] .lamp,:root[data-theme=andon] .opt b,:root[data-theme=andon] .opt em,:root[data-theme=andon] .ab,:root[data-theme=andon] .ob{font-family:system-ui,'Segoe UI',sans-serif;text-transform:none;letter-spacing:0}
+:root[data-theme=andon] .btn{border-radius:10px;background:var(--pn);color:var(--ink);border:1px solid var(--ln)}:root[data-theme=andon] .btn.or{background:var(--sk);color:var(--on);border-color:var(--sk)}
+:root[data-theme=andon] .deck b{border-radius:8px;background:var(--pn);color:var(--ink);border:1px solid var(--ln)}
+:root[data-theme=andon] .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
+.con.board{--st:var(--s-run);display:block;padding:18px 22px 16px 26px;border-radius:14px;border:0;border-left:16px solid var(--st);background:color-mix(in srgb,var(--st) 9%,var(--card))}
+.board.st-blk{--st:var(--s-blk)}.board.st-rdy{--st:var(--s-rdy)}.board.st-idle{--st:var(--s-idle)}
+.board .bs{font-size:22px;font-weight:900;letter-spacing:1px;color:var(--st);padding-right:210px}
+.board .bn{margin-top:4px;font-size:17px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+.board .bstep{font-size:28px;font-weight:800;line-height:1.15;margin:2px 0 10px;overflow-wrap:anywhere}
+.board .bnums{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.board .bpct{font-size:72px;font-weight:900;line-height:.9;color:var(--st);font-variant-numeric:tabular-nums}.board .bpct small{font-size:32px}
+.board .beta{text-align:right}.board .beta .eta{font-size:40px;font-weight:800;color:var(--ink);font-family:system-ui,sans-serif}.board .beta .etasub{font-size:15px}
+.board .bbar{height:12px;border-radius:6px;background:var(--ln);overflow:hidden;margin-top:12px}.board .bbar i{display:block;height:100%;background:var(--st)}
+.board .ft.w{margin-top:14px;font-size:18px}.board .upd{margin-top:10px;font-size:14px}
+
+/* ---- Minimal: plain cards ---- */
+:root[data-theme=minimal][data-color=light]{color-scheme:light;--bg:#f4f5f7;--ink:#16181d;--mut:#5a606e;--or:#2a58c4;--li:#dde1e8;--sk:#2a58c4;--gn:#1d7a34;--rd:#c62828;--rdf:#c62828;--pn:#ffffff;--ln:#dde1e8;--on:#ffffff;--card:#ffffff}
+:root[data-theme=minimal][data-color=light] .hd .clk{color:#fff}
+.con.plain{display:block;padding:18px 20px;border-radius:14px;border:1px solid var(--ln);background:var(--card);font-family:system-ui,'Segoe UI',sans-serif;text-transform:none;letter-spacing:0}
+.con.plain.wait{border:2px solid var(--rd)}
+.plain .pn1{font-size:14px;color:var(--mut);padding-right:210px;font-weight:600}
+.plain .pst{font-size:21px;font-weight:650;margin:4px 0 12px;overflow-wrap:anywhere}
+.plain .pbar{height:6px;border-radius:3px;background:var(--ln);overflow:hidden}.plain .pbar i{display:block;height:100%;background:var(--sk)}
+.plain .pmeta{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-top:10px;font-size:14px;color:var(--mut)}
+.plain .pmeta .lamp{flex-direction:row;font-family:inherit;letter-spacing:0;min-width:0;gap:6px}.plain .pmeta .lamp i{width:10px;height:10px}
+.plain .pmeta .eta,.plain .pmeta .etasub{display:inline;font:inherit;color:var(--ink)}.plain .pmeta .etasub{margin-left:6px;color:var(--mut)}
+.plain .pst2{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.plain .pst2 span{font-size:12px;padding:2px 10px;border-radius:10px;border:1px solid var(--ln);color:var(--mut)}
+.plain .pst2 .nw{color:var(--ink);border-color:var(--sk)}.plain .pst2 .dn{text-decoration:line-through}
+.plain .log{background:transparent;border-left:2px solid var(--ln);font-family:inherit}
+:root[data-theme=mission] .con.fin,:root[data-theme=mission] .tile.fin,:root[data-theme=mission] .row.fin{opacity:1;filter:none}
+:root[data-theme=andon] #deck1 b,:root[data-theme=andon] #deck2 b{background:var(--pn);color:var(--ink);border:1px solid var(--ln)}
+:root[data-theme=mission] #deck1 b,:root[data-theme=mission] #deck2 b{background:transparent;color:var(--ph);border:1px solid var(--ph);border-radius:0}
 </style>
 </head>
 <body>
@@ -286,7 +442,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
     <div class="clk"><b id="clk">--:--</b><span id="sdt">Stardate</span><em id="bld"></em></div>
   </header>
   <nav class="tbar" aria-label="Views and tools">
-    <div class="grp" role="group" aria-label="View"><span>View</span><button class="chip" data-view="consoles">Consoles</button><button class="chip" data-view="tiles">Tiles</button><button class="chip" data-view="list">List</button></div>
+    <div class="grp" role="group" aria-label="View"><span>View</span><button class="chip" data-view="consoles">Consoles</button><button class="chip" data-view="tiles">Tiles</button><button class="chip" data-view="list">List</button><button class="chip" id="denseBtn" aria-pressed="false" title="One line per console; More opens one">Compact</button></div>
     <div class="tools" id="tools"></div>
   </nav>
   <main id="main">

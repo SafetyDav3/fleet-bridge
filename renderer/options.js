@@ -1,14 +1,24 @@
 // Fleet bridge status: the Options window.
 {
-const keys=['theme','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
+const keys=['theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
 const el=id=>document.getElementById(id);
-window.fleet.getSettings().then(({settings,version,build})=>{
+const COLOR_NAMES={classic:'Classic',deep:'Deep space',redalert:'Red alert',daylight:'Daylight',rosso:'Rosso red',blue:'Racing blue',green:'Green',amber:'Amber',white:'White',dark:'Dark',light:'Light'};
+let THEMES={};
+// the colour chips for a theme, with the picked one pressed
+function colours(theme,pick){const list=THEMES[theme]||[];const c=list.includes(pick)?pick:list[0];
+  el('color').innerHTML=list.map(k=>'<button type="button" data-v="'+k+'" aria-pressed="'+(k===c)+'">'+(COLOR_NAMES[k]||k)+'</button>').join('');return c}
+window.fleet.getSettings().then(({settings,themes,version,build})=>{THEMES=themes||{};colours(settings.theme,settings.color);document.documentElement.dataset.theme=settings.theme||'bridge';document.documentElement.dataset.color=settings.color||'';
   for(const k of keys){const e=el(k);if(e.classList.contains('chips'))e.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===settings[k])));else if(e.type==='checkbox')e.checked=!!settings[k];else e.value=settings[k]}
   el('volLabel').textContent=settings.volume+'%';
   el('ver').textContent='Fleet bridge status v'+version+' · build '+((build&&build.build)||'dev')+(build&&build.commit?' ('+build.commit+')':'')});
 el('save').onclick=async()=>{const s={};for(const k of keys){const e=el(k);s[k]=e.classList.contains('chips')?(e.querySelector('[aria-pressed=true]')||{}).dataset?.v:e.type==='checkbox'?e.checked:e.value}
   await window.fleet.setSettings(s);el('msg').textContent='Saved.';setTimeout(()=>el('msg').textContent='',2000)};
-document.querySelectorAll('.chips').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));if(g.id==='openChatIn')chatTo()}));
+// Theme, view and motion change the bridge the moment you pick them; the rest waits for Save.
+document.querySelectorAll('.chips').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));if(g.id==='openChatIn')chatTo();
+  if(g.id==='theme'){const c=colours(b.dataset.v);window.fleet.setView({theme:b.dataset.v,color:c});document.documentElement.dataset.theme=b.dataset.v;document.documentElement.dataset.color=c}
+  if(g.id==='color'){window.fleet.setView({color:b.dataset.v});document.documentElement.dataset.color=b.dataset.v}
+  if(g.id==='view')window.fleet.setView({view:b.dataset.v})}));
+el('motion').addEventListener('change',()=>window.fleet.setView({motion:el('motion').checked}));
 el('quit').onclick=()=>window.fleet.quit();
 const sign=async()=>{const r=await window.fleet.signInState();el('signState').textContent=r.ok?'Yes, through the '+r.how+'.':r.error};sign();
 const chatTo=async()=>{const r=await window.fleet.chatTarget(),e=el('chatTo'),b=el('openChatIn').querySelector('[aria-pressed=true]');if(!e)return;e.textContent=(b?b.dataset.v==='browser':r.browser)?'Opens in your browser.':r.app?'Found the Claude app ('+r.how+'); chats open there.':'Claude app not found on this PC, so chats open in your browser.'};chatTo();
