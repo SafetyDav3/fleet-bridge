@@ -135,18 +135,26 @@ async function run() {
     check(/^Likely .* at its pace \(40% in 20 min\)/.test(pace), 'with its ETA gone by, Fleet works out when it will be done from its pace (' + pace + ')');
     await P({});
   }
+  { // the toolbar and the card buttons follow one standard (2.18.0)
+    const ui = await js(`(() => { const tb = [...document.querySelectorAll('#tools button')].filter(b => b.offsetParent), r = tb.map(b => b.getBoundingClientRect());
+      const named = tb.every(b => b.textContent.trim().length > 1 && b.title), sized = r.every(x => x.height >= 32 && x.width >= 32), rows = new Set(r.map(x => Math.round(x.top / 8))).size;
+      const ca = [...document.querySelectorAll('.con .cact')][0], cb = ca ? [...ca.querySelectorAll('button')].map(b => b.getBoundingClientRect()) : [];
+      const apart = cb.every((a, i) => cb.every((b, j) => i === j || a.right <= b.left || b.right <= a.left)), cardOk = cb.length >= 3 && cb.every(x => x.width >= 28 && x.height >= 28);
+      return [named, sized, innerWidth < 1100 || rows === 1, cardOk && apart, tb.length, innerWidth]; })()`);
+    check(ui[0] && ui[1] && ui[2] && ui[3], 'the toolbar is one row of named, full-size buttons, and every card has the same round buttons, none overlapping (named, size, one row, cards, buttons, width: ' + ui + ')');
+  }
   { // Brief me, New mission (2.13.0)
     const br = await js(`window.FleetBrief()`);
     check(/^Captain\. \d+ under way, \d+ waiting on you\./.test(br) && /requests orders:/.test(br), 'Brief me reads out the fleet in the bridge voice (' + br.slice(0, 80) + ')');
     // the voice: a Stop button while it reads, and the sound switch silences it
     const voice = await js(`(() => { const said = [], st = { q: [], speaking: false, speak(u) { this.q.push(u); said.push(u.text); }, cancel() { const q = this.q; this.q = []; for (const u of q) if (u.onerror) u.onerror({}); }, getVoices() { return []; } };
-      Object.defineProperty(window, 'speechSynthesis', { value: st, configurable: true }); const b = document.getElementById('briefBtn'), m = [...document.querySelectorAll('#tools .btn')].find(x => /^Sound/.test(x.textContent)), out = [];
+      Object.defineProperty(window, 'speechSynthesis', { value: st, configurable: true }); const b = document.getElementById('briefBtn'), m = document.getElementById('muteBtn'), out = [];
       b.click(); out.push(b.textContent, b.getAttribute('aria-pressed'), said.length > 1);
       b.click(); out.push(b.textContent, st.q.length);
       b.click(); const last = st.q[st.q.length - 1]; last.onend({}); out.push(b.textContent);
       b.click(); m.click(); out.push(b.textContent, st.q.length, m.textContent); const n0 = said.length; b.click(); out.push(b.textContent, said.length === n0); m.click();
       return out; })()`);
-    check(voice[0] === '■ Stop' && voice[1] === 'true' && voice[2] && voice[3] === 'Status report' && voice[4] === 0 && voice[5] === 'Status report' && voice[6] === 'Status report' && voice[7] === 0 && voice[8] === 'Sound off' && voice[9] === 'Sound is off' && voice[10], 'the status report shows Stop while it reads, Stop and the end both put it back, and Sound off cuts the voice and keeps it quiet (' + voice + ')');
+    check(voice[0] === 'Stop' && voice[1] === 'true' && voice[2] && voice[3] === 'Status report' && voice[4] === 0 && voice[5] === 'Status report' && voice[6] === 'Status report' && voice[7] === 0 && voice[8] === 'Sound off' && voice[9] === 'Sound is off' && voice[10], 'the status report shows Stop while it reads, Stop and the end both put it back, and Sound off cuts the voice and keeps it quiet (' + voice + ')');
     await new Promise(r => setTimeout(r, 1900));
     check(await js(`document.getElementById('briefBtn').textContent`) === 'Status report' && await js(`document.getElementById('newBtn').textContent`) === 'New mission', 'the bridge names its buttons in its own words');
     await js(`document.getElementById('newBtn').click()`); await new Promise(r => setTimeout(r, 200));

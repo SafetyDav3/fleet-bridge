@@ -167,6 +167,8 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.18.0**: A cleaner bridge: one toolbar row (the two things you do, then round icons with tooltips for the report, usage, sound, full screen, games and Options), and every console has the same four round buttons (pin, shrink, focus, close).
+  Also: Snooze 15 min says what it does, the Likely line no longer runs into the ETA, and compact consoles keep their names readable.
 - **2.17.0**: Reports without asking: Fleet Link 1.2.0 tells Fleet when a Claude Code session starts work, when it asks you for a permission or an answer (Fleet goes red at once), and when its turn ends, and passes your messages in mid-work. Fleet works out an ETA from each job's pace when Claude's is missing or out of date.
   Also: Sound off cuts the voice; Status report shows Stop while it reads and speaks in each theme's words.
 - **2.16.1**: The games fill the window: the picture grows to the biggest 4:3 that fits, drawn sharp at that size, and Full screen (F11) in the games bar takes it to the whole screen. Esc leaves full screen first.

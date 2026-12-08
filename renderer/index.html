@@ -37,6 +37,15 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .grid.one{grid-template-columns:minmax(0,1180px);justify-content:center}
 .back{display:none;margin:0 auto 12px;max-width:1180px}.back.on{display:block}
 .btn{font:700 14px Antonio,sans-serif;letter-spacing:1.2px;text-transform:uppercase;border:0;border-radius:20px;padding:8px 18px;min-height:40px;cursor:pointer;color:var(--bg);background:var(--sk)}.btn:hover,.btn:focus-visible{filter:brightness(1.2);outline:2px solid var(--ink);outline-offset:2px}.btn.or{background:var(--or)}.btn.gh{background:transparent;color:var(--sk);border:1px solid var(--sk)}
+.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.btn.ib{width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:inline-grid;place-items:center;letter-spacing:0}
+.btn.ib svg{width:20px;height:20px;display:block}
+.tsep{width:1px;height:28px;margin:0 2px;background:var(--ln)}
+.cact{position:absolute;top:14px;right:14px;z-index:3;display:flex;gap:6px;align-items:center}
+.cact>button{position:static!important;inset:auto!important;margin:0!important;width:32px;height:32px;min-height:32px;padding:0!important;border-radius:50%!important;display:inline-grid;place-items:center;border:1px solid var(--ln);background:var(--pn);color:var(--mut);cursor:pointer}
+.cact>button:hover,.cact>button:focus-visible{color:var(--ink);border-color:var(--sk)}
+.cact svg{width:16px;height:16px;display:block}.more svg,.pin svg,.pop svg{width:16px;height:16px;display:block}.more,.pin,.pop{display:inline-grid;place-items:center}.mini .likely .why,.tile .likely .why{display:none}.cact .pin.on{color:var(--or)}
+.x,.ax{display:inline-grid;place-items:center}.x svg,.ax svg{width:16px;height:16px;display:block}
 .btn.talking{box-shadow:inset 0 0 0 2px var(--or);color:var(--or)}
 .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
 .con{container-type:inline-size;position:relative;display:grid;grid-template-columns:92px minmax(0,1fr);gap:6px;background:var(--card);border-radius:18px;padding:6px;border:2px solid transparent;contain:layout paint}
@@ -529,6 +538,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 :root[data-theme=mission] .tsum,:root[data-theme=mission] .tlog li,:root[data-theme=mission] #q,:root[data-theme=mission] .pin,:root[data-theme=mission] .tlog i,:root[data-theme=mission] .tn{border-radius:0;font-family:'JetBrains Mono',Consolas,monospace}
 .chk.nr{border-style:solid}
 /* ETAs you can trust (2.13.0) */
+.term .tv .likely,.plain .likely{display:inline;margin-left:12px}
 .sub.likely{color:var(--sk);text-transform:none;letter-spacing:.2px;font-size:13px;margin-top:2px}
 .sub.hail{text-transform:none;letter-spacing:.2px;font-size:13px;margin-top:2px;color:var(--mut)}.sub.hail.ok{color:var(--gn)}.sub.hail.mv{color:#f3c55a}
 :root[data-color=daylight] .sub.hail.mv,:root[data-color=light] .sub.hail.mv{color:#9a6100}

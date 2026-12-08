@@ -109,7 +109,7 @@ function voiceOf(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices()
 function say(text,done){try{if(!window.speechSynthesis||!text||!sound){if(done)done();return}const o=voiceOf(),parts=(String(text).slice(0,1600).match(/[^.!?]+[.!?]*/g)||[]).map(t=>t.trim()).filter(Boolean);let last=null;
   for(const t of parts){const u=new SpeechSynthesisUtterance(t);if(o.v)u.voice=o.v;u.rate=o.rate;u.pitch=o.pitch;speechSynthesis.speak(u);last=u}if(last&&done)last.onend=last.onerror=()=>done();else if(done)done()}catch{if(done)done()}}
 let briefing=false;
-function labelBrief(){if(typeof briefBtn==='undefined')return;briefBtn.textContent=briefing?'■ Stop':wd('brief');briefBtn.setAttribute('aria-pressed',String(briefing));briefBtn.classList.toggle('talking',briefing)}
+function labelBrief(){if(typeof briefBtn==='undefined')return;setIco(briefBtn,briefing?'stop':'speaker',briefing?'Stop':wd('brief'));briefBtn.setAttribute('aria-pressed',String(briefing));briefBtn.classList.toggle('talking',briefing)}
 function stopTalk(){try{if(window.speechSynthesis)speechSynthesis.cancel()}catch{}briefing=false;labelBrief()}
 const sent=t=>String(t).trim().replace(/[\s.!?:;,]+$/,'')+'.';
 function briefText(){const live=projects.filter(p=>!isHidden(p)&&!isDone(p)),wt=live.filter(isWait),run=live.filter(p=>!isWait(p)),na=live.filter(notAnswering);
@@ -122,8 +122,8 @@ let spokenWait=null;
 window.FleetBrief=()=>briefText();   // the words Brief me reads, for the tests
 function likelyOf(p){if(isDone(p))return null;const st=etas[p.id],eta=Date.parse(p.eta);if(st&&eta&&eta>=Date.now())return FC.etaLikely(st,st.given,eta,Date.now());
   if(isWait(p))return null;const P=FC.etaPace(history[p.id]||[],p.pct,p.updated);return P&&P.at>Date.now()?{at:P.at,pace:P}:null}
-function likelyHTML(p){const L=likelyOf(p),st=etas[p.id];if(!L)return '';if(L.pace){const P=L.pace,m=Math.max(1,Math.round((Date.parse(p.updated)-P.from)/60000));return '<div class="sub likely" title="'+esc('Fleet worked this out itself: '+P.p0+'% to '+P.p1+'% took '+m+' min')+'">Likely '+esc(hm(new Date(L.at)))+' · at its pace ('+(P.p1-P.p0)+'% in '+m+' min)</div>'}const near=Math.abs(L.at-Date.parse(p.eta))<5*60000;
-  return '<div class="sub likely" title="'+esc('From '+st.n+' finished job'+(st.n>1?'s':'')+(st.own?' of this project':' across the fleet')+': half of them landed between '+hm(new Date(L.lo))+' and '+hm(new Date(L.hi)))+'">'+(near?'On track for ':'Likely ')+esc(hm(new Date(L.at)))+' · '+esc(FC.etaHabit(st))+(st.own?'':' across the fleet')+'</div>'}
+function likelyHTML(p){const L=likelyOf(p),st=etas[p.id];if(!L)return '';if(L.pace){const P=L.pace,m=Math.max(1,Math.round((Date.parse(p.updated)-P.from)/60000));return '<div class="sub likely" title="'+esc('Fleet worked this out itself: '+P.p0+'% to '+P.p1+'% took '+m+' min')+'">Likely '+esc(hm(new Date(L.at)))+'<span class="why"> · at its pace ('+(P.p1-P.p0)+'% in '+m+' min)</span></div>'}const near=Math.abs(L.at-Date.parse(p.eta))<5*60000;
+  return '<div class="sub likely" title="'+esc('From '+st.n+' finished job'+(st.n>1?'s':'')+(st.own?' of this project':' across the fleet')+': half of them landed between '+hm(new Date(L.lo))+' and '+hm(new Date(L.hi)))+'">'+(near?'On track for ':'Likely ')+esc(hm(new Date(L.at)))+'<span class="why"> · '+esc(FC.etaHabit(st))+(st.own?'':' across the fleet')+'</span></div>'}
 // After a hail: is this ETA fresh? asking, confirmed, moved, or no answer yet
 function hailHTML(p){if(isDone(p))return '';const r=(replies[p.id]||[]).filter(x=>x.ping),c=r[r.length-1],h=c?Date.parse(c.at):0;if(!h||Date.now()-h>45*60000)return '';
   const upd=Date.parse(p.updated)||0;if(upd<h)return '<div class="sub hail ask">Asked for a fresh ETA at '+esc(hm(new Date(h)))+'…</div>';
@@ -151,9 +151,10 @@ function checkHTML(p){if(isDone(p)||isWait(p)||!['stale','down'].includes(linkSt
   return '<div class="chk'+(late?' late':'')+'"><span>'+(c.auto?'Fleet asked':'Asked')+' for an update at '+esc(hm(new Date(at)))+'. '+(late?'No answer: its session may have stopped.':'Waiting for its answer.')+'</span>'+
    (late&&chat?'<button class="chip go" data-wake title="Copies p and opens the chat: paste it and press Enter">Open chat</button>':'')+(late?'<button class="chip" data-check>Ask again</button>':'')+'</div>'}
 function updHTML(p){const upd=Date.parse(p.updated);return checkHTML(p)+notesHTML(p)+'<div class="upd">Last report '+(upd?esc(hm(new Date(upd)))+' (<span data-ago="'+upd+'"></span>)':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':p._source==='local'?'Fleet Link (this PC)':'GitHub'):'')+'</div>'}
-const pinBtn=p=>'<button class="pin'+(pinned[p.id]?' on':'')+'" data-pin aria-pressed="'+!!pinned[p.id]+'" title="'+(pinned[p.id]?'Unpin':'Pin to the top (under anything waiting on you)')+'" aria-label="'+(pinned[p.id]?'Unpin':'Pin to the top')+'">'+(pinned[p.id]?'★':'☆')+'</button>';
-const cbtns=p=>pinBtn(p)+'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(route().id?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p);
-const sizeBtn=p=>route().id?'':'<button class="more" data-more aria-expanded="'+!isMini(p)+'" title="'+(isMini(p)?'Show the whole console':'Shrink to one line')+'">'+(isMini(p)?'More':'Less')+'</button>';
+const pinBtn=p=>'<button class="pin'+(pinned[p.id]?' on':'')+'" data-pin aria-pressed="'+!!pinned[p.id]+'" title="'+(pinned[p.id]?'Unpin':'Pin to the top (under anything waiting on you)')+'">'+ico(pinned[p.id]?'starf':'star')+'<span class="sr">'+(pinned[p.id]?'Unpin':'Pin to the top')+'</span></button>';
+const cact=(p,solo)=>'<div class="cact">'+pinBtn(p)+sizeBtn(p)+(solo?'':'<button class="pop" data-solo title="Focus: show only this console">'+ico('focus')+'<span class="sr">Focus</span></button>')+'<button class="x" data-x title="Close this console (it comes back when the project reports again)">'+ico('x')+'<span class="sr">Close</span></button></div>';
+const cbtns=p=>cact(p,!!route().id);
+const sizeBtn=p=>route().id?'':'<button class="more" data-more aria-expanded="'+!isMini(p)+'" title="'+(isMini(p)?'Show the whole console':'Shrink to one line')+'">'+ico(isMini(p)?'down':'up')+'<span class="sr">'+(isMini(p)?'More':'Less')+'</span></button>';
 const conCls=p=>{const ls=linkState(p);return (isDone(p)?' fin':'')+(isWait(p)?' wait':'')+(ls!=='ok'&&!isWait(p)?' stale':'')};
 
 // Compact: one line per project (light, name, step, progress, ETA), and the question with its options when it waits on you
@@ -163,7 +164,7 @@ function mini(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),[lc,lw]=la
    '<div class="mnm"><b>'+esc(p.name||p.id)+'</b><span>'+esc(p.step||'Standing by')+'</span></div>'+
    (isDone(p)?'':'<div class="mpct"><span>'+pct+'%</span><i class="mbar"><i style="width:'+pct+'%"></i></i></div>')+
    '<div class="meta">'+etaHTML(p)+'</div>'+sizeBtn(p)+
-   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button></div>'+
+   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">'+ico('x')+'</button></div>'+
    waitHTML(p)+'</section>'}
 
 // Supercar: an instrument cluster. A gauge for progress, shift lights, the stage as a gear, warning lamps you can tap.
@@ -248,7 +249,7 @@ function card(p){
   else ft='<div class="ft">All systems nominal. No input required, Captain.</div>';
   const eta=Date.parse(p.eta);
   return '<section class="con'+(isDone(p)?' fin':'')+(wait?' wait':'')+(ls!=='ok'&&!wait?' stale':'')+'" data-id="'+id+'">'+
-   pinBtn(p)+'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(solo?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p)+'<div class="el"></div><div class="tb"></div>'+
+   cact(p,solo)+'<div class="el"></div><div class="tb"></div>'+
    '<div class="side">'+
     '<button class="pl a" data-d="rel">REL '+esc(p.live||'—')+'</button>'+
     '<button class="pl b" data-d="bld">NEXT '+esc(p.building||'—')+'</button>'+
@@ -293,7 +294,7 @@ function stateOf(p){const ls=linkState(p),wait=!!(p.waiting&&String(p.waiting).t
 function msgOf(p,S){if(S.wait)return['w','⏸ Waiting on you: '+p.waiting];if(S.ls==='power')return['s','Holding on reserve power'];if(S.ls==='stale')return['s','No report for a while'];if(S.ls==='down')return['s','Link down'];if(S.done)return['','Mission complete'];return['','All systems nominal']}
 function tile(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
   return '<article class="tile'+(S.wait?' wait':'')+(S.ls!=='ok'&&!S.wait?' stale':'')+(S.done?' fin':'')+'" data-id="'+esc(p.id)+'" tabindex="0">'+
-   '<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button>'+pinBtn(p)+
+   '<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">'+ico('x')+'</button>'+pinBtn(p)+
    '<h3>'+esc(p.name||p.id)+(p.building?' // '+esc(p.building):'')+'</h3><div class="ttl">'+esc(p.step||'Standing by')+'</div>'+
    '<div class="mbar"><i style="width:'+S.pct+'%"></i></div>'+
    '<div class="trow"><span>'+S.pct+'% · '+(Array.isArray(p.workers)?p.workers.filter(w=>w.state!=='done').length:0)+' working</span><span>'+(S.eta&&!S.done?'ETA '+esc(hm(new Date(S.eta)))+' ':'')+(S.done?'<b class="eta fin">Done</b>':'<b class="eta" data-eta="'+(S.eta||'')+'" data-upd="'+(S.upd||'')+'"></b>')+'</span></div>'+
@@ -306,7 +307,7 @@ function row(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
    '<div class="bc"><div class="mbar"><i style="width:'+S.pct+'%"></i></div><div class="lr" style="text-align:left">'+S.pct+'%</div></div>'+
    (S.done?'<div class="ce eta fin">Done</div>':'<div class="ce eta" data-eta="'+(S.eta||'')+'" data-upd="'+(S.upd||'')+'"></div>')+
    '<div class="lr">'+(S.upd?'Report '+esc(hm(new Date(S.upd))):'No report')+'</div>'+
-   '<div class="ra">'+(S.wait?'<button class="ob" data-reply>Reply</button>':'')+'<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button></div></div>'}
+   '<div class="ra">'+(S.wait?'<button class="ob" data-reply>Reply</button>':'')+'<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">'+ico('x')+'</button></div></div>'}
 function hiddenBar(){
   const hid=projects.filter(isHidden);const el=$('hidBar');
   if(!hid.length){el.innerHTML='';return}
@@ -332,7 +333,7 @@ function showPower(){const el=$('power');
      '<div class="wtx"><div class="k"><b class="bl">'+wd('tag')+'</b> // '+wd('off')+'</div><div class="h">'+wd('head')+'</div>'+
      '<div class="s">'+wd('body')+'</div></div>'+
      '<div class="wcd"><div class="k">'+wd('back')+'</div><div class="eta" data-eta="'+power.until+'"></div><div class="s">at '+esc(hm(u))+(u.toDateString()!==new Date().toDateString()?' '+esc(u.toLocaleDateString([],{weekday:'short'})):'')+'</div>'+
-     '<div class="wb"><button class="chip" data-pw-edit>Change time</button><button class="chip" data-pw-clear>Power is back</button></div></div><button class="wx" data-pw-hide title="Fold this to one line" aria-label="Fold">✕</button>';
+     '<div class="wb"><button class="chip" data-pw-edit>Change time</button><button class="chip" data-pw-clear>Power is back</button></div></div><button class="wx" data-pw-hide title="Fold this to one line" aria-label="Fold">'+ico('x')+'</button>';
   }else if(powerSet||powerHint){
     if(el.classList.contains('ask')&&el.__ask===(powerSet?'set':'hint'))return;   // already asking: leave what is being typed alone
     el.__ask=powerSet?'set':'hint';
@@ -343,7 +344,7 @@ function showPower(){const el=$('power');
      '<div class="wset"><div class="wb">'+[1,2,3,5].map(h=>'<button class="chip" data-pw-in="'+h+'">In '+h+' h</button>').join('')+'</div>'+
      '<div class="wb"><label>At <input type="time" id="pwAt"></label><button class="chip go" data-pw-at>Set</button><button class="chip" data-pw-no>'+(powerHint&&!powerSet?'No, still running':'Cancel')+'</button></div></div>';
     $('pwAt').value=keep||(est?hhmm(est):'');
-    el.insertAdjacentHTML('beforeend','<button class="wx" data-pw-no title="Close" aria-label="Close">✕</button>');
+    el.insertAdjacentHTML('beforeend','<button class="wx" data-pw-no title="Close" aria-label="Close">'+ico('x')+'</button>');
   }else{el.className='warp';el.innerHTML=''}
   if(!el.classList.contains('ask'))el.__ask=''}
 function showUpdate(){const el=$('upd');if(!update){el.innerHTML=justUpdated?'<span>Updated to Fleet '+esc(justUpdated.to)+' (from '+esc(justUpdated.from)+').</span> <button class="chip" data-seen>OK</button>':'';return}
@@ -427,7 +428,7 @@ function render(){
   const db=$('denseBtn');if(db){db.setAttribute('aria-pressed',String(dense));db.hidden=view!=='consoles'}
   {const q=$('q');if(q)q.hidden=!(query||projects.filter(p=>!isHidden(p)).length>=6)||view==='today'||view==='inbox'||!!solo}
   {const ib=document.querySelector('.tbar [data-view=inbox]');if(ib){const n=projects.filter(p=>!isHidden(p)&&isWait(p)).length;ib.textContent='Inbox'+(n?' ('+n+')':'')}}
-  $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');labelCheck();labelBrief();newBtn.textContent=wd('newm');$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
+  $('ttl').textContent=wd('title');setIco(warpBtn,'bolt',wd('power'));labelCheck();labelBrief();newBtn.textContent=wd('newm');$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
     const txt=wd('log')+': '+(p.log||'No entries.');
@@ -436,8 +437,8 @@ function render(){
   const al=$('alert');
   const wa=w.filter(p=>!isAcked(p)&&!isSnoozed(p)&&!(p.id===solo&&tab!=='status'));   // the project's own screen already shows its question
   if(wa.length){al.classList.add('on');al.innerHTML=wa.map(p=>{const t='⏸ Waiting on you: '+(p.name||p.id)+': '+p.waiting;return '<div class="al" data-id="'+esc(p.id)+'"><span title="'+esc(t)+'">'+esc(t)+'</span>'+
-    '<button class="ab" data-reply>Reply</button><button class="ab" data-snooze="15" title="Hide this alert for 15 minutes">15 min</button><button class="ab" data-snooze="60" title="Hide this alert for an hour">1 h</button>'+
-    '<button class="ax" title="Dismiss this alert (it comes back if the request changes)" aria-label="Dismiss alert">✕</button></div>'}).join('')}else{al.classList.remove('on');al.innerHTML=''}
+    '<button class="ab" data-reply>Reply</button><button class="ab" data-snooze="15" title="Hide this alert for 15 minutes">Snooze 15 min</button><button class="ab" data-snooze="60" title="Hide this alert for an hour">1 h</button>'+
+    '<button class="ax" title="Dismiss this alert (it comes back if the request changes)" aria-label="Dismiss alert">'+ico('x')+'</button></div>'}).join('')}else{al.classList.remove('on');al.innerHTML=''}
   w.forEach(p=>{if(isAcked(p))document.querySelectorAll('[data-id="'+CSS.escape(p.id)+'"].wait').forEach(e=>e.classList.add('ack'))});
   const st=sorted.filter(p=>linkState(p)!=='ok').length;
   $('cnt').textContent=(solo?'Single console // ':'')+(sorted.length-sorted.filter(isDone).length)+' running'+(sorted.filter(isDone).length?' · '+sorted.filter(isDone).length+' finished':'')+' · '+(w.length?w.length+' need you':'none need you')+(st?' · '+st+' quiet':'')+(sorted.filter(notAnswering).length?' · '+sorted.filter(notAnswering).length+' not answering':'')+(qq?' · showing '+sorted.length+' for “'+query.trim()+'”':'');
@@ -585,6 +586,19 @@ new MutationObserver(ms=>{const t=performance.now();for(const m of ms)for(const 
     e.style.animationDelay=(k==='bp'?(((Number(e.dataset.ph)||0)-t%3000)%3000+3000)%3000-3000:-(t%BEAT[k]))+'ms'}}}).observe(document.body,{childList:true,subtree:true});
 /* live feed from the app */
 let feed={ok:false,error:'Connecting…'};
+// Icons for the round buttons: plain strokes in the button's own colour, no icon font or library.
+const ICO={speaker:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',belloff:'<path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l2 2H8"/><path d="M10 20a2 2 0 0 0 4 0M3 3l18 18"/>',
+  bolt:'<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>',max:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',min:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+  game:'<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r=".9" fill="currentColor"/><circle cx="18" cy="13.5" r=".9" fill="currentColor"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+
+  star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',starf:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/>',
+  up:'<path d="m6 15 6-6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',focus:'<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>'};
+const ico=n=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+ICO[n]+'</svg>';
+// A round icon button keeps its words for screen readers (and tests) in a hidden span, and as its tooltip.
+function setIco(b,n,label){b.innerHTML=ico(n)+'<span class="sr">'+esc(label)+'</span>';b.title=label+(b.dataset.tip?': '+b.dataset.tip:'')}
+function itool(n,label,fn,extra=''){const b=tool(label,'gh ib '+extra,fn);setIco(b,n,label);return b}
 function tool(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;$('tools').appendChild(b);return b}
 // Check in: ask the projects' Claudes for a fresh status.
 // (Refresh moved to Options as "Check now": Fleet already looks every few seconds by itself.)
@@ -599,26 +613,28 @@ const checkBtn=tool('Check in','gh',async()=>{if(checkBtn.disabled)return;const 
   setTimeout(()=>{checkBtn.disabled=false;labelCheck()},2500)});
 checkBtn.id='checkBtn';checkBtn.title='Ask for a fresh status: the quiet projects, or every one at work when none is quiet';
 function labelCheck(){const n=quietOnes().length;if(!checkBtn.disabled)checkBtn.textContent=wd('ping')+(n>1?' ('+n+')':'')}
-const warpBtn=tool('Warp core','gh',()=>{if(powerOut()){powerHidden=false;showPower()}else{powerSet=!powerSet;el_reset();showPower()}$('power').scrollIntoView({block:'nearest'})});
-warpBtn.title='Claude usage ran out? Set when it comes back, and Fleet counts down to it';
-const muteBtn=tool('Sound on','gh',()=>{sound=!sound;if(!sound)stopTalk();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});
-muteBtn.title='Sounds and the voice on or off (notifications still show)';
-const fullBtn=tool('Full screen','gh',()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})});
-fullBtn.title='Fill the screen (F11). Esc leaves full screen.';
-addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fullBtn.textContent=on?'Exit full screen':'Full screen';fullBtn.setAttribute('aria-pressed',String(on))});
-const briefBtn=tool('Brief me','gh',()=>{if(briefing){stopTalk();return}if(!sound){briefBtn.textContent='Sound is off';setTimeout(labelBrief,1800);return}briefing=true;labelBrief();say(briefText(),()=>{briefing=false;labelBrief()})});briefBtn.id='briefBtn';briefBtn.title='Read out where every project stands (click again to stop)';
+const warpBtn=itool('bolt','Warp core',()=>{if(powerOut()){powerHidden=false;showPower()}else{powerSet=!powerSet;el_reset();showPower()}$('power').scrollIntoView({block:'nearest'})});
+warpBtn.dataset.tip='Claude usage ran out? Set when it comes back, and Fleet counts down to it';setIco(warpBtn,'bolt','Warp core');
+const muteBtn=itool('bell','Sound on',()=>{sound=!sound;if(!sound)stopTalk();labelMute();muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});
+muteBtn.id='muteBtn';function labelMute(){setIco(muteBtn,sound?'bell':'belloff',sound?'Sound on':'Sound off');muteBtn.title=(sound?'Sound on':'Sound off')+': alert sounds and the voice (notifications still show)';muteBtn.setAttribute('aria-pressed',String(!sound))}
+const fullBtn=itool('max','Full screen',()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})});
+
+addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;setIco(fullBtn,on?'min':'max',on?'Exit full screen (F11)':'Full screen (F11)');fullBtn.setAttribute('aria-pressed',String(on))});
+const briefBtn=itool('speaker','Brief me',()=>{if(briefing){stopTalk();return}if(!sound){setIco(briefBtn,'belloff','Sound is off');setTimeout(labelBrief,1800);return}briefing=true;labelBrief();say(briefText(),()=>{briefing=false;labelBrief()})});briefBtn.id='briefBtn';briefBtn.title='Read out where every project stands (click again to stop)';
 const newBtn=tool('New mission','gh',()=>{const d=$('mdlg');if(d&&!d.open){$('mmsg').textContent='';d.showModal();$('mname').focus()}});newBtn.id='newBtn';newBtn.title='Start a new project that reports to Fleet from its first minute';
-const gameBtn=tool('Games','gh',()=>window.FleetGames&&window.FleetGames.open());
-gameBtn.title='Waiting games: Forklift Crossing, Flappy Gusset, Inbox Asteroids. They pause when a project needs you.';
+const gameBtn=itool('game','Games',()=>window.FleetGames&&window.FleetGames.open());
+gameBtn.title='Games: they pause when a project needs you';
 window.fleetGo=(id,tab)=>go(id,tab);
-tool('Options','or',()=>window.fleet.openOptions());
+const optBtn=itool('gear','Options',()=>window.fleet.openOptions(),'or');
+// The toolbar in a set order: the two things you do, then the round icons.
+{const T=$('tools'),sep=document.createElement('span');sep.className='tsep';sep.setAttribute('aria-hidden','true');for(const b of [checkBtn,newBtn,sep,briefBtn,warpBtn,muteBtn,fullBtn,gameBtn,optBtn])T.appendChild(b)}
 // When Fleet cannot reach the status feed, say so plainly, with the two ways out, instead of an empty bridge.
 function showNote(){const n=$('note');
   if(!feed.ok){const h='<b>Fleet cannot see your projects right now.</b> <span>'+esc(feed.error||'Link down.')+(feed.at?' Showing the last reports, from '+esc(hm(new Date(feed.at)))+'.':'')+'</span><span class="nb"><button class="chip go" data-opts>Open Options</button><button class="chip" data-retry>Try again</button></span>';
     if(n.__h!==h){n.__h=h;n.className='down';n.innerHTML=h;n.querySelector('[data-opts]').onclick=()=>window.fleet.openOptions();n.querySelector('[data-retry]').onclick=()=>window.fleet.refresh()}return}
   n.__h='';n.className=feed.warn?'warn':'';n.textContent=feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''}
 window.fleet.onStatus(({etas:et,pinned:pn,summary:sm,projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
-  if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));
+  if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();labelMute();muteBtn.setAttribute('aria-pressed',String(!sound));
   projects=list||[];feed=f||feed;
   if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';color=st.color||'';dense=st.dense===true;document.documentElement.dataset.color=color;motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.color=color;carRGB=(getComputedStyle(document.documentElement).getPropertyValue('--carrgb')||'255 45 45').trim()||'255 45 45';document.documentElement.dataset.motion=motion?'on':'off'}
   pinned=pn||{};summary=sm||null;etas=et||{};
