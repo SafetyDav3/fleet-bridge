@@ -52,7 +52,7 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
 <header class="hd"><div class="e"></div><h1 class="b">Options</h1></header>
 <main>
   <h2>Updates</h2>
-  <div class="row" style="cursor:default"><span>Check now<small>Look for new reports and a new version of Fleet right away. Fleet also looks by itself every few seconds.</small></span><span style="display:flex;align-items:center;gap:8px;flex:none"><span id="chkMsg" style="color:var(--mut);font-size:13px"></span><button type="button" class="q" id="checkNow" style="color:var(--sk);border-color:var(--sk)">Check now</button></span></div>
+  <div class="row" style="cursor:default"><span>Check now<small>Look for new reports and a new version of Fleet right away. Fleet also looks by itself every few seconds.</small><small id="chkMsg" role="status" style="color:var(--sk)"></small></span><span style="display:flex;align-items:center;gap:8px;flex:none"><button type="button" class="q" id="checkNow" style="color:var(--sk);border-color:var(--sk)">Check now</button></span></div>
   <label class="row"><span>Check for updates by itself<small>Shows "Update now" when a newer version is published</small></span><input type="checkbox" id="checkUpdates"></label>
   <h2>Window</h2>
   <label class="row"><span>Start with Windows<small>Opens quietly in the tray when you sign in.</small></span><input type="checkbox" id="startWithWindows"></label>
