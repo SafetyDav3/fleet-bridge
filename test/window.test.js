@@ -562,12 +562,15 @@ async function run() {
   check(gRetry[0] && gRetry[1] && gRetry[2] && gRetry[3] === 60, 'GFD: after a failed mission R starts it again from the shop yard without the speeches (failed, running again, no talk, at x, step: ' + gRetry + ')');
   // GFD in 3D: with the camera east of the shop, the shop's east wall shows (darker than the roof) and the roof leans away
   const g3d = await G(`g.ready = false; g.dlg = null; g.mis = null; g.stars = 0; g.p.car = null; const keepCars = g.cars; g.cars = []; g.peds = []; g.msgT = 0; g.tod = 12;
-    const cv = document.getElementById('gCanvas'), ctx = cv.getContext('2d'), lum = (x, y) => { const d = ctx.getImageData(x - 2, y - 2, 5, 5).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return Math.round(s / 75); };
+    const cv = document.getElementById('gCanvas'), ctx = cv.getContext('2d'), K = window.FleetGames.state().scale, lum = (x, y) => { const d = ctx.getImageData(x * K - 2, y * K - 2, 5, 5).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return Math.round(s / 75); };
     g.p.x = 2376; g.p.y = 39.5 * 32; g.cam.z = 1; g.cam.x = 2376 - 400; g.cam.y = 39.5 * 32 - 300; g.draw();
     const wall = lum(2168 - g.cam.x, 300), roof = lum(2080 - g.cam.x, 300);
     g.p.x = 1560; g.cam.x = 1560 - 400; g.draw(); const wallW = lum(1768 - g.cam.x, 300), roofW = lum(1860 - g.cam.x, 300); g.cars = keepCars;
     return [wall, roof, wallW, roofW];`);
   check(g3d[0] < g3d[1] * .85 && g3d[2] < g3d[3] * .95, 'GFD in 3D: the wall facing the camera shows on whichever side you stand, darker than the roof (east wall, roof, west wall, roof: ' + g3d + ')');
+  const gFit = await js(`(() => { const cv = document.getElementById('gCanvas'), r = cv.getBoundingClientRect(), box = document.getElementById('gPlay').getBoundingClientRect(), K = window.FleetGames.state().scale;
+    return [Math.round(r.width), Math.round(r.height), Math.round(box.width), Math.round(box.height), K, cv.width, !!document.getElementById('gFull')]; })()`);
+  check(Math.abs(gFit[0] / gFit[1] - 4 / 3) < .02 && (gFit[0] >= gFit[2] - 2 || gFit[1] >= gFit[3] - 60) && gFit[5] === Math.round(800 * gFit[4]) && gFit[6], 'games: the picture fills the room it has at 4:3, drawn at the screen\'s sharpness, with a Full screen button (w, h, room w, room h, scale, canvas px, button: ' + gFit + ')');
   // GFD driving: speed builds properly, a turn keeps it, ice slides, walls are slid along, not stuck to
   const gDrive = await G(`g.ready = false; g.over = false; g.credits = null; g.dlg = null; g.mis = null; g.stars = 0; g.busted = 0; if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; }
     if (document.activeElement) document.activeElement.blur(); const K = (k, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: k })), st = n => { for (let i = 0; i < n; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); } };
@@ -592,7 +595,7 @@ async function run() {
   check(gTraffic[0] >= 10 && gTraffic[1] === 0 && gTraffic[2] === 0 && gTraffic[3] <= 40, 'GFD traffic: cars turn at a car\'s pace, never jump or snap round, and hardly ever overlap (cars, jumps, snaps, overlapping frames: ' + gTraffic + ')');
   // GFD night: the clock runs, night is darker than day, the lights draw without error, and nothing in GFD blinks on and off
   const gNight = await G(`g.ready = false; g.dlg = null; g.p.car = null; g.p.x = 120 * 32; g.p.y = 46 * 32 + 70; g.msgT = 0;
-    const cv = document.getElementById('gCanvas'), ctx = cv.getContext('2d'), lum = () => { const d = ctx.getImageData(200, 150, 400, 300).data; let s = 0; for (let i = 0; i < d.length; i += 16) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 16) / 3; };
+    const cv = document.getElementById('gCanvas'), ctx = cv.getContext('2d'), K = window.FleetGames.state().scale, lum = () => { const d = ctx.getImageData(200 * K, 150 * K, 400 * K, 300 * K).data; let s = 0; for (let i = 0; i < d.length; i += 16) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 16) / 3; };
     const t0 = g.tod; for (let i = 0; i < 60; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); } const ran = g.tod - t0;
     g.tod = 12; g.draw(); const day = lum(); g.tod = 23; g.draw(); const night = lum(); g.tod = 12;
     return [+(ran * 60).toFixed(1), Math.round(day), Math.round(night)];`);

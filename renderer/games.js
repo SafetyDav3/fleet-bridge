@@ -2605,13 +2605,16 @@ const GAMES = [
 // ===================================================== the window around the games
 function build() {
   ov = document.createElement('div'); ov.id = 'games'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Waiting games');
-  ov.innerHTML = '<div class="gbar"><h2>Waiting games</h2><span class="gnote" id="gNote" role="status"></span><button class="btn gh" id="gMenu" hidden>All games</button><button class="btn gh" id="gClose">Close (Esc)</button></div>' +
+  ov.innerHTML = '<div class="gbar"><h2>Waiting games</h2><span class="gnote" id="gNote" role="status"></span><button class="btn gh" id="gMenu" hidden>All games</button><button class="btn gh" id="gFull" aria-pressed="false">Full screen (F11)</button><button class="btn gh" id="gClose">Close (Esc)</button></div>' +
     '<div class="glist" id="gList"></div>' +
     '<div class="gplay" id="gPlay" hidden><div class="gdom" id="gDom" hidden></div><canvas id="gCanvas" width="' + W + '" height="' + H + '" tabindex="0"></canvas>' +
     '<div class="gkeys" id="gKeys" aria-label="Controls"></div><div class="gwait" id="gWait" hidden role="alert"><b id="gWho"></b><span id="gWhat"></span><div><button class="btn or" id="gAnswer">Answer now</button><button class="btn gh" id="gKeep">Keep playing</button></div></div></div>';
   document.body.appendChild(ov);
   cv = $('gCanvas'); cx = cv.getContext('2d');
   $('gClose').onclick = close; $('gMenu').onclick = menu;
+  $('gFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else document.documentElement.requestFullscreen().catch(() => {}); cv.focus(); };
+  addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('gFull').textContent = on ? 'Exit full screen (F11)' : 'Full screen (F11)'; $('gFull').setAttribute('aria-pressed', String(on)); requestAnimationFrame(fit); });
+  addEventListener('resize', () => requestAnimationFrame(fit));
   $('gKeep').onclick = () => { $('gWait').hidden = true; pending = null; paused = false; cv.focus(); };
   $('gAnswer').onclick = () => { const id = pending && pending.id; close(); if (id && window.fleetGo) window.fleetGo(id, 'reply'); };
   $('gDom').addEventListener('click', e => { const b = e.target.closest('button'); if (b && game && game.click && !b.disabled) game.click(b, $('gDom')); });
@@ -2632,13 +2635,23 @@ function menu() {
   $('gList').innerHTML = GAMES.map(x => '<button class="gcard" data-game="' + x.id + '"><b>' + x.name + '</b><span>' + x.pitch + '</span><em>Best: ' + (best[x.id] || 0) + '</em></button>').join('');
   const first = $('gList').querySelector('button'); if (first) first.focus();
 }
+// The game picture grows to fill the window (or the whole screen) at 4:3, and is drawn at the screen's own
+// sharpness: the canvas keeps the games' 800 x 600 coordinates and the frame is scaled by K.
+let K = 1;
+function fit() {
+  if (!cv || !ov || ov.hidden || $('gPlay').hidden || cv.hidden) return;
+  const box = $('gPlay').getBoundingClientRect(), keysH = ($('gKeys').offsetHeight || 0) + 12, w = Math.floor(Math.max(240, Math.min(box.width, (box.height - keysH) * 4 / 3)));
+  cv.style.width = w + 'px'; cv.style.height = Math.floor(w * 3 / 4) + 'px';
+  const k = Math.max(1, Math.min(2.5, Math.round(w * (window.devicePixelRatio || 1) / W * 4) / 4));
+  if (k !== K) { K = k; cv.width = Math.round(W * K); cv.height = Math.round(H * K); cx = cv.getContext('2d'); }
+}
 function play(id) {
   const G = GAMES.find(x => x.id === id); if (!G) return;
   P = palette(); game = G.make(); $('gList').hidden = true; $('gPlay').hidden = false; $('gMenu').hidden = false; $('gWait').hidden = true; paused = false;
   cv.hidden = !!game.dom; $('gDom').hidden = !game.dom;
   if (game.dom) { stop(); game.render($('gDom')); keysUI(); const f = $('gDom').querySelector('button:not([disabled])'); if (f) f.focus(); return; }
   cv.setAttribute('aria-label', G.name + '. ' + game.howto + '. Space to start, P to pause, Esc to close.');
-  keysUI(); cv.focus(); loop();
+  keysUI(); fit(); cv.focus(); loop();
 }
 function start() { if (!game) return; const id = game.id; if (game.over) { if (performance.now() - (game.overAt || 0) < 900) return; game = GAMES.find(x => x.id === id).make(); keysUI(); } game.ready = false; if (game.onStart) game.onStart(); }
 function stop() { cancelAnimationFrame(raf); raf = 0; }
@@ -2648,6 +2661,7 @@ function loop() {
     raf = requestAnimationFrame(f);
     const dt = Math.min(.05, (t - last) / 1000); last = t;
     if (!game || document.hidden) return;
+    cx.setTransform(K, 0, 0, K, 0, 0);
     if (!paused) { if (game.freeze > 0) game.freeze -= dt; else { game.update(dt); if (game.msgT > 0) game.msgT -= dt; } stepFx(game, dt); }
     cx.save(); if (game.shake) cx.translate(rnd(-game.shake, game.shake), rnd(-game.shake, game.shake)); game.draw(); cx.restore();
     if (paused && $('gWait').hidden) { cx.fillStyle = P.bg; cx.globalAlpha = .55; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1; panel(W / 2 - 200, H / 2 - 70, 400, 140, P.sk); text('PAUSED', W / 2, H / 2 - 22, 36, P.sk, 'center', 900); text('P to carry on  ·  M sound ' + (gameMute ? 'off' : 'on'), W / 2, H / 2 + 26, 16, P.mut, 'center', 600); }
@@ -2676,7 +2690,7 @@ function watch(list) {
 const KEYMAP = { n: 'new', N: 'new', f: 'attack', F: 'attack', x: 'attack', X: 'attack', r: 'retry', R: 'retry', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', z: 'left', Z: 'left', '/': 'right', ' ': 'action', Enter: 'action' };
 addEventListener('keydown', e => {
   if (!ov || ov.hidden) return;
-  if (e.key === 'Escape') { e.preventDefault(); return close(); }
+  if (e.key === 'Escape') { e.preventDefault(); if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; } return close(); }
   if (!game || game.dom || !$('gWait').hidden) return;
   const ae = document.activeElement; if (ae && ae !== cv && /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(ae.tagName)) return;
   if (e.key === 'p' || e.key === 'P') { paused = !paused; return; }
@@ -2688,5 +2702,5 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.key]; if (k) { keys[k] = false; keysLit(); } });
 addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; keysLit(); if (game && !game.ready && !game.over) paused = true; });
-window.FleetGames = { open, close, watch, _step: dt => game && game.update(dt), _level: makeLevel, state: () => ({ open: !!(ov && !ov.hidden), game: game && game.id, paused, score: game ? game.score : 0, over: !!(game && game.over), ready: !!(game && game.ready) }), _game: () => game };
+window.FleetGames = { open, close, watch, _step: dt => game && game.update(dt), _level: makeLevel, state: () => ({ open: !!(ov && !ov.hidden), game: game && game.id, scale: K, paused, score: game ? game.score : 0, over: !!(game && game.over), ready: !!(game && game.ready) }), _game: () => game };
 })();
