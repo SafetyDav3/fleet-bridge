@@ -45,6 +45,8 @@ app.whenReady().then(async () => {
     check(/No new messages/.test(await call('fleet_replies', { id: 'demo' })), 'and only once');
     await js(`window.fleet.checkIn(['demo'])`);
     check(/Fleet check-in.*a status request/.test(await call('fleet_post', { status: { id: 'demo', step: 'Gloss coat' } })), 'a check-in comes back with the next post, marked as a status request');
+    { const r = cp.spawnSync(process.env.FLEET_NODE || 'node', ['-e', "const {HANDLERS}=require(process.argv[1]);try{HANDLERS.fleet_post({status:{id:'a',name:'b'}});console.log('posted')}catch(e){console.log(e.message)}", path.join(__dirname, '..', 'link', 'server', 'server.js')], { env: { ...process.env, FLEET_LINK_DIR: path.join(os.tmpdir(), 'no-fleet-here-' + process.pid) }, encoding: 'utf8' });
+      check(/^Fleet is not on this computer/.test(r.stdout), 'with no Fleet on the computer (a cloud session), a post is refused instead of lost (' + r.stdout.trim().slice(0, 60) + ')'); }
     check(/demo: Demo project \| Gloss coat \| at work/.test(await call('fleet_list', {})), 'fleet_list shows the project');
     check(/^id must be/.test(await call('fleet_post', { status: { id: 'Bad Id', name: 'x' } })), 'a bad id is refused');
     check(/^name is required/.test(await call('fleet_post', { status: { id: 'nameless' } })), 'a first post needs a name');

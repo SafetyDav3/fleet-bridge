@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 
-const SERVER = { name: 'fleet-link', version: '1.0.0' };
+const SERVER = { name: 'fleet-link', version: '1.0.1' };
 const DIR = process.env.FLEET_LINK_DIR || path.join(process.env.LOCALAPPDATA ||
   (process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support') : path.join(os.homedir(), '.local', 'share')), 'FleetLink');
 const STATUS = path.join(DIR, 'status'), REPLIES = path.join(DIR, 'replies');
@@ -76,7 +76,13 @@ const TOOLS = [
   },
 ];
 
+// Fleet makes the FleetLink folder when it runs. No folder means this connector is not on the PC that runs Fleet (a
+// cloud session, say), so a post here would reach nobody: say so, and the /fleet instructions fall back to GitHub.
+function requireFleet() {
+  if (!fs.existsSync(STATUS)) throw new Error('Fleet is not on this computer (no folder ' + STATUS + '). This connector is running somewhere Fleet cannot see, maybe in a cloud session: post through GitHub or Drive instead, as the /fleet instructions say.');
+}
 function toolPost(a) {
+  requireFleet();
   const s = a && a.status;
   if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('status must be an object');
   const id = checkId(s.id);
@@ -94,12 +100,14 @@ function toolPost(a) {
   return 'Posted ' + id + (next.done === true ? ' (done)' : next.waiting ? ' (waiting on Dave)' : '') + ': ' + String(next.step || '').slice(0, 80) + (next.pct != null ? ', ' + next.pct + '%' : '') + '. ' + say(msgs);
 }
 function toolReplies(a) {
+  requireFleet();
   const id = checkId(a && a.id), st = readJSON(statusFile(id));
   const msgs = unread(id, st);
   if (msgs.length) deliver(id, st, msgs);
   return say(msgs);
 }
 async function toolWait(a) {
+  requireFleet();
   const id = checkId(a && a.id), secs = Math.max(5, Math.min(55, Number(a && a.seconds) || 50));
   const until = Date.now() + secs * 1000;
   let st = readJSON(statusFile(id));
@@ -114,6 +122,7 @@ async function toolWait(a) {
   }
 }
 function toolList() {
+  requireFleet();
   let names = []; try { names = fs.readdirSync(STATUS).filter(n => n.endsWith('.json')); } catch {}
   const rows = names.map(n => readJSON(path.join(STATUS, n))).filter(Boolean).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
   return rows.length ? rows.map(d => '- ' + d.id + ': ' + (d.name || '') + ' | ' + String(d.step || '').slice(0, 60) + ' | ' + (d.done === true ? 'done' : d.waiting ? 'waiting on Dave' : 'at work') + ' | last report ' + d.updated).join('\n')
