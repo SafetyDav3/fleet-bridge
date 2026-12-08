@@ -2204,7 +2204,6 @@ function gfd() {
   const hsh = (x, y) => { let h = x * 374761393 + y * 668265263; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const TC = { n: '#e9eef5', f: '#e3e9f0', r: '#3b4048', h: '#383d45', s: '#a9b0ba', p: '#474c54', g: '#c9c2b5', i: '#bcd6ec', b: '#2b2f37' };
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k))); return 'rgb(' + f(n >> 16) + ',' + f(n >> 8 & 255) + ',' + f(n & 255) + ')'; };
-  const wallOf = b => b.stadium ? 0 : Math.min((b.y1 - b.y0 + 1) * GT * .42, 10 + b.h * 9);
   // the time of day: an hour every 15 seconds; dark from dusk to dawn
   const darkOf = h => { const s = v => v * v * (3 - 2 * v); return h >= 8 && h < 16 ? 0 : h >= 16 && h < 18.5 ? s((h - 16) / 2.5) : h >= 5 && h < 8 ? s(1 - (h - 5) / 3) : 1; };
   const clockOf = h => { const hh = Math.floor(h), mm = Math.floor((h - hh) * 60 / 5) * 5; return ((hh + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM'); };
@@ -2214,11 +2213,9 @@ function gfd() {
     const cross = [[20, 60], [50, 60], [80, 60], [20, 22], [50, 22], [80, 22], [20, 98], [50, 98], [80, 98]]; for (const x of G_CITY_X) for (const y of G_CITY_Y) cross.push([x, y]);
     for (const [x, y] of cross) { if (!road(x, y)) continue; const hh = y === 60 ? 3 : 2; for (const [lx, ly] of [[x + 2, y + hh], [x - 3, y - hh - 1], [x + 2, y - hh - 1], [x - 3, y + hh]]) if (free(lx, ly)) { LAMPS.push([(lx + .5) * GT, (ly + .5) * GT]); break; } }
     LAMPS.push([53.5 * GT, 47.5 * GT], [68.5 * GT, 47.5 * GT], [83.5 * GT, 65 * GT], [154.5 * GT, 89 * GT], [176.5 * GT, 89 * GT]); }
-  for (const b of Wd.B) { b.win = []; if (b.stadium || b.barn) continue; const X = b.x0 * GT, Y = b.y0 * GT, w = (b.x1 - b.x0 + 1) * GT, h = (b.y1 - b.y0 + 1) * GT, wh = wallOf(b), rows = Math.max(1, Math.min(b.h, Math.floor((wh - 4) / 9))), band = (wh - 4) / rows;
-    for (let r = 0; r < rows; r++) for (let wx = X + 8, k = 0; wx < X + w - 14; wx += 16, k++) { if (b.shop && wx > X + w * .25 && wx < X + w * .75) continue; b.win.push({ x: wx, y: Y + h - wh + 3 + r * band, w: 8, h: Math.max(3, band - 4), lit: hsh(k + b.x0 * 7, r + b.y0 * 13) < .45 }); } }
   // ---- the ground tiles ----
   const CH = 256, chunks = new Map(), pool = []; let chunkClock = 0;
-  const treeBucket = new Map(); for (const [tx, ty] of Wd.trees) { const X = tx * GT, Y = ty * GT; for (let i = Math.floor((X - 30) / CH); i <= Math.floor((X + 30) / CH); i++) for (let j = Math.floor((Y - 30) / CH); j <= Math.floor((Y + 30) / CH); j++) { const k = i + ',' + j; (treeBucket.get(k) || treeBucket.set(k, []).get(k)).push([X, Y]); } }
+  const treeBucket = new Map(); for (const [tx, ty] of Wd.trees) { const X = tx * GT, Y = ty * GT, o = [X, Y]; for (let i = Math.floor((X - 30) / CH); i <= Math.floor((X + 30) / CH); i++) for (let j = Math.floor((Y - 30) / CH); j <= Math.floor((Y + 30) / CH); j++) { const k = i + ',' + j; (treeBucket.get(k) || treeBucket.set(k, []).get(k)).push(o); } }
   for (const l of treeBucket.values()) l.sort((a, b) => a[1] - b[1]);
   const ell = (m, x, y, rx, ry, a = 0) => { m.beginPath(); m.ellipse(x, y, rx, ry, a, 0, 7); m.fill(); };
   function groundTile(m, x, y) {
@@ -2279,13 +2276,7 @@ function gfd() {
       m.strokeStyle = 'rgba(255,255,255,.6)'; m.lineWidth = 2; for (let k = 1; k < 10; k++) { const yy = Y + 40 + k * (h - 80) / 10; m.beginPath(); m.moveTo(X + 50, yy); m.lineTo(X + w - 50, yy); m.stroke(); }
       m.fillStyle = 'rgba(248,251,254,.85)'; rr(X + 6, Y + 6, w - 12, 18, 9); m.fill(); for (const [lx, ly] of [[X + 24, Y + 24], [X + w - 24, Y + 24], [X + 24, Y + h - 24], [X + w - 24, Y + h - 24]]) { m.fillStyle = '#2b2f37'; m.fillRect(lx - 8, ly - 5, 16, 10); m.fillStyle = '#f6f1d8'; m.fillRect(lx - 6, ly - 3, 12, 6); }
       text('THE STADIUM', X + w / 2, Y + 15, 14, '#1f2a36', 'center', 900); return; }
-    const wh = wallOf(b), rh = h - wh, roof = b.roof;
-    // the front wall with its windows (they light up at night)
-    const wg = m.createLinearGradient(0, Y + rh, 0, Y + h); wg.addColorStop(0, shade(roof, -.45)); wg.addColorStop(1, shade(roof, -.25)); m.fillStyle = wg; m.fillRect(X, Y + rh, w, wh);
-    for (const q of b.win) { m.fillStyle = '#1b2330'; m.fillRect(q.x, q.y, q.w, q.h); m.fillStyle = 'rgba(170,200,230,.28)'; m.fillRect(q.x, q.y, 2.5, q.h); }
-    if (b.shop) { for (const dx of [.32, .52]) { const dX = X + w * dx; m.fillStyle = '#cfd5dc'; m.fillRect(dX, Y + rh + 3, w * .14, wh - 3); m.fillStyle = 'rgba(0,0,0,.18)'; for (let k = 6; k < wh; k += 5) m.fillRect(dX, Y + rh + k, w * .14, 1); } m.fillStyle = '#ff8a1e'; m.fillRect(X, Y + rh, w, 4); }
-    if (b.barn) { m.fillStyle = '#e8ecf0'; m.fillRect(X + w / 2 - 14, Y + rh + 2, 28, wh - 2); m.strokeStyle = '#9b2d20'; m.lineWidth = 2; m.beginPath(); m.moveTo(X + w / 2 - 14, Y + rh + 2); m.lineTo(X + w / 2 + 14, Y + h); m.moveTo(X + w / 2 + 14, Y + rh + 2); m.lineTo(X + w / 2 - 14, Y + h); m.stroke(); }
-    m.fillStyle = 'rgba(0,0,0,.35)'; m.fillRect(X, Y + h - 2, w, 2);
+    const rh = h, roof = b.roof;
     // the roof: parapet, a little light from the top, snow, and the units on it
     m.fillStyle = roof; m.fillRect(X, Y, w, rh); m.fillStyle = 'rgba(255,255,255,.09)'; m.fillRect(X, Y, w, rh * .45);
     if (b.barn) { m.fillStyle = 'rgba(0,0,0,.18)'; m.fillRect(X, Y + rh / 2, w, rh / 2); m.fillStyle = 'rgba(248,251,254,.92)'; m.fillRect(X + 3, Y + 3, w - 6, rh * .38); m.strokeStyle = 'rgba(255,255,255,.7)'; m.lineWidth = 3; m.beginPath(); m.moveTo(X, Y + rh / 2); m.lineTo(X + w, Y + rh / 2); m.stroke();
@@ -2299,14 +2290,68 @@ function gfd() {
     if (b.shop) { m.fillStyle = '#ff8a1e'; m.fillRect(X, Y + rh - 12, w, 6); text('GERARDEN FABRICATION', X + w / 2, Y + rh / 2 - 6, 22, '#1f2a36', 'center', 900); text('GFD', X + w / 2, Y + rh / 2 + 20, 16, '#2f5d8a', 'center', 900); }
     else if (b.label) { m.shadowColor = 'rgba(0,0,0,.45)'; m.shadowBlur = 4; text(b.label, X + w / 2, Y + rh / 2 + 4, Math.min(18, w / b.label.length * 1.6), '#fff', 'center', 900); m.shadowBlur = 0; }
   }
-  function drawTree(m, X, Y) {
-    const s = .85 + hsh(Math.floor(X), Math.floor(Y)) * .4, rot = hsh(Math.floor(Y), Math.floor(X)) * 3;
-    m.fillStyle = 'rgba(25,35,55,.22)'; ell(m, X + 9 * s, Y + 7 * s, 19 * s, 10 * s, .4);
+  function drawTree(m, X, Y, crown, s = .85 + hsh(Math.floor(X), Math.floor(Y)) * .4, rot = hsh(Math.floor(Y), Math.floor(X)) * 3) {
+    if (!crown) { m.fillStyle = 'rgba(25,35,55,.22)'; ell(m, X + 16 * s, Y + 12 * s, 19 * s, 10 * s, .5); m.fillStyle = 'rgba(60,40,25,.5)'; ell(m, X, Y, 3, 2); return; }
     const star = (r, col, ox, oy) => { m.fillStyle = col; m.beginPath(); for (let k = 0; k < 18; k++) { const a = rot + k * Math.PI / 9, rr2 = k % 2 ? r * .7 : r; m.lineTo(X + ox + Math.cos(a) * rr2, Y + oy + Math.sin(a) * rr2); } m.fill(); };
     star(17 * s, '#173d2a', 0, 0); star(12.5 * s, '#21533a', -1, -2); star(8 * s, '#2c6846', -2, -4); m.fillStyle = '#3a7a52'; m.beginPath(); m.arc(X - 3, Y - 5, 3 * s, 0, 7); m.fill();
     m.fillStyle = 'rgba(250,252,255,.92)'; for (const [a, d, r] of [[3.6, 9, 4.5], [4.6, 11, 3.5], [2.6, 12, 3], [5.6, 6, 3], [3.1, 4, 2.5]]) { m.beginPath(); m.arc(X + Math.cos(a + rot * .2) * d * s, Y + Math.sin(a + rot * .2) * d * s, r * s, 0, 7); m.fill(); }
   }
-  function drawLamp(m, X, Y) { m.strokeStyle = 'rgba(20,26,38,.3)'; m.lineWidth = 3; m.beginPath(); m.moveTo(X + 2, Y + 2); m.lineTo(X + 16, Y + 12); m.stroke(); m.fillStyle = '#3a3f48'; m.beginPath(); m.arc(X, Y, 4, 0, 7); m.fill(); m.fillStyle = '#4a505a'; m.fillRect(X - 1, Y - 12, 3, 12); m.fillStyle = '#f2ecd0'; ell(m, X + 1, Y - 13, 5, 3); }
+  function drawLamp(m, X, Y) { m.fillStyle = 'rgba(20,26,38,.25)'; ell(m, X + 14, Y + 9, 10, 2.5, .55); m.fillStyle = '#3a3f48'; m.beginPath(); m.arc(X, Y, 3.5, 0, 7); m.fill(); }
+  // ---- the city in 3D, GTA 2 style. The camera hangs above the middle of the screen, so anything with height (walls,
+  // roofs, treetops, lamp heads) leans away from the middle as you drive past. Drawn each frame, farthest first. ----
+  const HT = b => b.barn ? 52 : 30 + b.h * 32;
+  const WALLC = ['#8a5a44', '#a39e93', '#6d7684', '#b9a27c', '#5b6574', '#7d6b5d'];
+  for (const b of Wd.B) { const base = b.shop ? '#cfd5dc' : b.barn ? '#9b2d20' : b.label === 'SHERIFF' ? '#b9a27c' : b.label === 'THE LOFTS' ? '#8a5a44' : WALLC[Math.floor(hsh(b.x0, b.y1) * WALLC.length)];
+    b.wc = { n: shade(base, .1), w: shade(base, -.04), s: shade(base, -.2), e: shade(base, -.32) }; b.litPat = [[8, 24, 8, 8, 8, 40], [8, 8, 8, 40, 8, 24], [8, 56, 8, 24]][Math.floor(hsh(b.y0, b.x1) * 3)]; }
+  const TREESPR = [0, 1, 2].map(k => { const c = document.createElement('canvas'); c.width = c.height = 96; const m = c.getContext('2d'); m.scale(2, 2); drawTree(m, 24, 24, true, 1.15, k * 1.1); return c; });
+  const lit3 = [];
+  const lerp = (a, b, v) => a + (b - a) * v;
+  function wall(b, side, b0x, b0y, b1x, b1y, t0x, t0y, t1x, t1y, H, dark) {
+    const m = cx; m.fillStyle = b.wc[side]; m.beginPath(); m.moveTo(b0x, b0y); m.lineTo(b1x, b1y); m.lineTo(t1x, t1y); m.lineTo(t0x, t0y); m.closePath(); m.fill();
+    const P = v => [lerp(b0x, t0x, v), lerp(b0y, t0y, v), lerp(b1x, t1x, v), lerp(b1y, t1y, v)];
+    const quad = (u0, u1, v0, v1, col) => { const a = P(v0), c = P(v1); m.fillStyle = col; m.beginPath(); m.moveTo(lerp(a[0], a[2], u0), lerp(a[1], a[3], u0)); m.lineTo(lerp(a[0], a[2], u1), lerp(a[1], a[3], u1)); m.lineTo(lerp(c[0], c[2], u1), lerp(c[1], c[3], u1)); m.lineTo(lerp(c[0], c[2], u0), lerp(c[1], c[3], u0)); m.closePath(); m.fill(); };
+    if (b.barn) { quad(0, 1, .92, 1, '#e8ecf0'); if (side === 's' || side === 'n') { quad(.38, .62, 0, .7, '#e8ecf0'); quad(.41, .59, .04, .64, '#7d2418'); } return; }
+    const len = Math.hypot(b1x - b0x, b1y - b0y), floors = Math.floor((H - 16) / 16);
+    if (b.shop && (side === 's' || side === 'n')) { quad(.3, .44, 0, .55, '#e3e7ec'); quad(.52, .66, 0, .55, '#e3e7ec'); for (let k = 1; k < 6; k++) { quad(.3, .44, k * .09, k * .09 + .012, 'rgba(0,0,0,.16)'); quad(.52, .66, k * .09, k * .09 + .012, 'rgba(0,0,0,.16)'); } }
+    m.lineCap = 'butt';
+    const q0 = P(0), q1 = P(16 / H), floorPx = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), lw = Math.min(7, floorPx * .48);
+    if (floorPx > 3.5) for (let f = 0; f < floors; f++) { const v = (14 + f * 16) / H, [ax, ay, bx, by] = P(v), dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, x0 = ax + ux * 7, y0 = ay + uy * 7, x1 = bx - ux * 7, y1 = by - uy * 7;
+      if (b.shop && f === 0 && (side === 's' || side === 'n')) continue;
+      m.strokeStyle = '#1c2533'; m.lineWidth = lw; m.setLineDash([8, 8]); m.beginPath(); m.moveTo(x0, y0); m.lineTo(x1, y1); m.stroke();
+      
+      if (dark > .05 && len > 30) lit3.push([x0, y0, x1, y1, b.litPat, f * 16, lw]); }
+    m.setLineDash([]);
+    if (b.shop) quad(0, 1, (H - 12) / H, (H - 7) / H, '#ff8a1e');
+    m.strokeStyle = 'rgba(255,255,255,.22)'; m.lineWidth = 3; m.beginPath(); m.moveTo(t0x, t0y); m.lineTo(t1x, t1y); m.stroke();
+    m.strokeStyle = 'rgba(0,0,0,.28)'; m.lineWidth = 1.5; m.beginPath(); m.moveTo(b0x, b0y); m.lineTo(t0x, t0y); m.moveTo(b1x, b1y); m.lineTo(t1x, t1y); m.stroke();
+  }
+  function building3D(b, ccx, ccy, s, dark) {
+    const X0 = b.x0 * GT, Y0 = b.y0 * GT, X1 = (b.x1 + 1) * GT, Y1 = (b.y1 + 1) * GT, H = HT(b), tx = x => ccx + (x - ccx) * s, ty = y => ccy + (y - ccy) * s;
+    const a0 = tx(X0), a1 = tx(X1), c0 = ty(Y0), c1 = ty(Y1);
+    if (ccy > Y1) wall(b, 's', X0, Y1, X1, Y1, a0, c1, a1, c1, H, dark);
+    if (ccy < Y0) wall(b, 'n', X0, Y0, X1, Y0, a0, c0, a1, c0, H, dark);
+    if (ccx > X1) wall(b, 'e', X1, Y0, X1, Y1, a1, c0, a1, c1, H, dark);
+    if (ccx < X0) wall(b, 'w', X0, Y0, X0, Y1, a0, c0, a0, c1, H, dark);
+    cx.save(); cx.translate(ccx, ccy); cx.scale(s, s); cx.translate(-ccx, -ccy); drawBuilding(b); cx.restore();
+  }
+  const TREES = []; for (const l of treeBucket.values()) for (const tr of l) if (!tr.seen) { tr.seen = 1; TREES.push(tr); }
+  function city3D(cam, z, vw, vh, dark) {
+    lit3.length = 0;
+    const ccx = cam.x + vw / 2, ccy = cam.y + vh / 2, F = 620 / z, lean = h => F / (F - h), list = [], pad = 160, inV = (x0, y0, x1, y1) => x1 > cam.x - pad && x0 < cam.x + vw + pad && y1 > cam.y - pad && y0 < cam.y + vh + pad;
+    for (const b of Wd.B) { if (b.stadium) continue; const X0 = b.x0 * GT, Y0 = b.y0 * GT, X1 = (b.x1 + 1) * GT, Y1 = (b.y1 + 1) * GT; if (!inV(X0, Y0, X1, Y1)) continue;
+      const nx = Math.max(X0, Math.min(ccx, X1)), ny = Math.max(Y0, Math.min(ccy, Y1)); list.push({ d: Math.hypot(nx - ccx, ny - ccy) + 1, b }); }
+    const st = lean(36);
+    for (const tr of TREES) { const [X, Y] = tr; if (!inV(X, Y, X, Y)) continue; list.push({ d: Math.hypot(X - ccx, Y - ccy), tr }); }
+    const sl = lean(46);
+    for (const L of LAMPS) { if (!inV(L[0], L[1], L[0], L[1])) continue; list.push({ d: Math.hypot(L[0] - ccx, L[1] - ccy), lamp: L }); }
+    list.sort((a, b) => b.d - a.d);
+    for (const it of list) {
+      if (it.b) building3D(it.b, ccx, ccy, lean(HT(it.b)), dark);
+      else if (it.tr) { const [X, Y] = it.tr, k = Math.floor(hsh(Math.floor(X), Math.floor(Y)) * 3), sz = (.85 + hsh(Math.floor(Y), Math.floor(X)) * .4) * st, hx = ccx + (X - ccx) * st, hy = ccy + (Y - ccy) * st;
+        cx.strokeStyle = '#4a3322'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(hx, hy); cx.stroke(); cx.drawImage(TREESPR[k], hx - 24 * sz, hy - 24 * sz, 48 * sz, 48 * sz); }
+      else { const [X, Y] = it.lamp, hx = ccx + (X - ccx) * sl, hy = ccy + (Y - ccy) * sl; cx.strokeStyle = '#4a505a'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(hx, hy); cx.stroke(); cx.fillStyle = '#2f343c'; ell(cx, hx, hy, 7, 4.5); cx.fillStyle = dark > .05 ? '#fff3c4' : '#e8e2c8'; ell(cx, hx, hy, 4.5, 3); }
+    }
+  }
   function bakeChunk(i, j) {
     const cv = pool.pop() || document.createElement('canvas'); cv.width = cv.height = CH + 2;
     const m = cv.getContext('2d'), keep = cx, x0 = i * CH - 1, y0 = j * CH - 1, x1 = x0 + CH + 2, y1 = y0 + CH + 2;
@@ -2320,10 +2365,11 @@ function gfd() {
       if (100 * GT > x0 - 200 && 100 * GT < x1 + 200 && 56 * GT > y0 - 20 && 56 * GT < y1 + 20) text('BROWN COUNTY LINE', 100 * GT, 56 * GT, 16, '#1f2a36', 'center', 900);
       for (const d of Wd.deco) if ((d.x1 + 2) * GT > x0 && d.x0 * GT < x1 && (d.y1 + 2) * GT > y0 && d.y0 * GT < y1) drawDeco(d);
       const inB = (b, pad) => (b.x1 + 1) * GT + pad > x0 && b.x0 * GT - 4 < x1 && (b.y1 + 1) * GT + pad > y0 && b.y0 * GT - 4 < y1;
-      for (const b of Wd.B) if (inB(b, 70)) { const off = 8 + b.h * 7, X = b.x0 * GT, Y = b.y0 * GT, w = (b.x1 - b.x0 + 1) * GT, h = (b.y1 - b.y0 + 1) * GT; m.fillStyle = 'rgba(25,35,55,.24)'; if (b.stadium) { rr(X + off, Y + off * .6, w, h, 60); m.fill(); } else m.fillRect(X + off, Y + off * .6, w, h); }
-      for (const b of Wd.B) if (inB(b, 70)) drawBuilding(b);
+      for (const b of Wd.B) if (inB(b, 90)) { const off = HT(b) * .55, X = b.x0 * GT, Y = b.y0 * GT, w = (b.x1 - b.x0 + 1) * GT, h = (b.y1 - b.y0 + 1) * GT; m.fillStyle = 'rgba(25,35,55,.24)'; if (b.stadium) { rr(X + off, Y + off * .6, w, h, 60); m.fill(); } else m.fillRect(X + off, Y + off * .6, w, h); }
+      for (const b of Wd.B) if (inB(b, 10) && !b.stadium) { const X = b.x0 * GT, Y = b.y0 * GT, w = (b.x1 - b.x0 + 1) * GT, h = (b.y1 - b.y0 + 1) * GT; m.fillStyle = '#2d3138'; m.fillRect(X, Y, w, h); }
+      for (const b of Wd.B) if (b.stadium && inB(b, 70)) drawBuilding(b);
       for (const [lx, ly] of LAMPS) if (lx > x0 - 30 && lx < x1 + 30 && ly > y0 - 30 && ly < y1 + 30) drawLamp(m, lx, ly);
-      for (const [tx, ty] of treeBucket.get(i + ',' + j) || []) drawTree(m, tx, ty);
+      for (const tr of treeBucket.get(i + ',' + j) || []) drawTree(m, tr[0], tr[1], false);
     } finally { cx = keep; }
     return cv;
   }
@@ -2427,9 +2473,7 @@ function gfd() {
     const inView = (x, y, r) => x > cam.x - r && x < cam.x + vw + r && y > cam.y - r && y < cam.y + vh + r;
     const spot = (ctx, img, x, y, r, a) => { if (!inView(x, y, r)) return; ctx.globalAlpha = a; ctx.drawImage(img, (x - cam.x - r) * z, (y - cam.y - r) * z, r * 2 * z, r * 2 * z); };
     const white = glowOf('255,255,255'), warm = glowOf('255,196,120'), red = glowOf('255,50,40'), blue = glowOf('70,120,255'), amber = glowOf('255,170,40');
-    const lit = []; for (const b of Wd.B) if (b.win.length && (b.x1 + 1) * GT > cam.x && b.x0 * GT < cam.x + vw && (b.y1 + 1) * GT > cam.y && b.y0 * GT < cam.y + vh) for (const q of b.win) if (q.lit) lit.push(q);
     for (const [x, y] of LAMPS) spot(m, white, x, y - 6, 130, .9);
-    for (const q of lit) spot(m, white, q.x + 4, q.y + q.h + 6, 18, .55);
     const cars = g.cars.filter(c => c.hp > 0 && (c.driver !== 'none' || c === g.p.car) && inView(c.x, c.y, 260));
     for (const c of cars) { const L = G_VEH[c.type].len, ca = Math.cos(c.a), sa = Math.sin(c.a); m.save(); m.translate((c.x + ca * L * .45 - cam.x) * z, (c.y + sa * L * .45 - cam.y) * z); m.rotate(c.a); m.globalAlpha = c === g.p.car ? .95 : .8; m.drawImage(CONE, 0, -60 * z, 230 * z, 120 * z); m.restore(); spot(m, white, c.x, c.y, L * .7, .35); }
     for (const c of g.cars) if (c.type === 'sheriff' && c.driver === 'cop') spot(m, white, c.x, c.y, 80, .6);
@@ -2441,7 +2485,8 @@ function gfd() {
     // the colour of the lights, added on top
     cx.globalCompositeOperation = 'lighter';
     for (const [x, y] of LAMPS) spot(cx, warm, x, y - 10, 46, dark * .45);
-    cx.globalAlpha = dark * .8; cx.fillStyle = '#ffc878'; for (const q of lit) cx.fillRect((q.x - cam.x) * z, (q.y - cam.y) * z, q.w * z, q.h * z);
+    cx.save(); cx.scale(z, z); cx.translate(-cam.x, -cam.y); cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = Math.min(1, .3 + dark * .8); cx.strokeStyle = '#ffd08a';
+    for (const [x0, y0, x1, y1, pat, off, lw] of lit3) { cx.lineWidth = lw * .85; cx.setLineDash(pat); cx.lineDashOffset = off; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke(); } cx.setLineDash([]); cx.lineDashOffset = 0; cx.restore(); cx.globalCompositeOperation = 'lighter';
     for (const c of cars) { const L = G_VEH[c.type].len, wd = G_VEH[c.type].wid, ca = Math.cos(c.a), sa = Math.sin(c.a);
       for (const sg of [-1, 1]) { const rx = c.x - ca * L * .5 - sa * wd * .35 * sg, ry = c.y - sa * L * .5 + ca * wd * .35 * sg; spot(cx, red, rx, ry, c.braking ? 16 : 9, dark * (c.braking ? .9 : .6)); const fx2 = c.x + ca * L * .5 - sa * wd * .3 * sg, fy2 = c.y + sa * L * .5 + ca * wd * .3 * sg; spot(cx, warm, fx2, fy2, 10, dark * .8); } }
     for (const c of g.cars) { if (c.hp <= 0) continue; if (c.type === 'sheriff' && c.driver === 'cop') { const ph = (Math.sin(t * 9) + 1) / 2; spot(cx, red, c.x, c.y - 8, 60, (.25 + dark * .5) * ph); spot(cx, blue, c.x, c.y + 8, 60, (.25 + dark * .5) * (1 - ph)); }
@@ -2489,6 +2534,7 @@ function gfd() {
     if (!g.p.car && !g.ready) items.push({ y: g.p.y, f: () => { if (g.p.down > 0) { cx.save(); cx.translate(g.p.x, g.p.y); cx.rotate(Math.PI / 2); person(0, 10, { shirt: '#ff8a1e', vest: true, cap: '#ff8a1e', dir: 'down' }, 0); cx.restore(); } else { person(g.p.x, g.p.y, { shirt: '#ff8a1e', vest: true, cap: '#ff8a1e', glasses: true, ppe: true, dir: g.p.dir, moving: g.p.moving }, g.p.run / 30); if (g.p.punch > 0) { const [dx, dy] = DIRV[g.p.dir] || [0, 1], k = 1 - g.p.punch / .22, reach = 8 + Math.sin(k * Math.PI) * 16, fx2 = g.p.x + dx * reach, fy2 = g.p.y - 22 + dy * reach; cx.strokeStyle = 'rgba(255,255,255,' + (1 - k) * .8 + ')'; cx.lineWidth = 3; cx.beginPath(); cx.arc(g.p.x, g.p.y - 22, 24, Math.atan2(dy, dx) - .7, Math.atan2(dy, dx) + .7); cx.stroke(); cx.fillStyle = '#d9a57a'; cx.beginPath(); cx.arc(fx2, fy2, 5, 0, 7); cx.fill(); } } } });
     items.sort((a, b) => a.y - b.y); for (const it of items) it.f();
     for (const f of g.fx) { if (f.kind === 'smoke') { cx.fillStyle = 'rgba(80,80,90,' + f.t * .5 + ')'; cx.beginPath(); cx.arc(f.x, f.y - (1 - f.t) * 30, 8 + (1 - f.t) * 10, 0, 7); cx.fill(); } else if (f.kind === 'puff') { cx.fillStyle = 'rgba(240,244,250,' + f.t * .6 + ')'; cx.beginPath(); cx.arc(f.x, f.y, 3 + (.55 - f.t) * 12, 0, 7); cx.fill(); } else if (f.kind === 'snow') { cx.fillStyle = 'rgba(255,255,255,' + f.t + ')'; cx.beginPath(); cx.arc(f.x, f.y, 5 + (1 - f.t) * 8, 0, 7); cx.fill(); } else { cx.fillStyle = f.color; cx.fillRect(f.x, f.y, 3, 3); } }
+    city3D(cam, z, vw, vh, dark);
     // where to go: a ring on the ground, and the crew member with the next mission
     const tg = targetOf();
     if (tg && !g.ready) { const pr = 30 + Math.sin(t * 4) * 6; cx.strokeStyle = '#ffd23f'; cx.lineWidth = 4; cx.beginPath(); cx.arc(tg.x, tg.y, pr, 0, 7); cx.stroke(); cx.fillStyle = 'rgba(255,210,63,.18)'; cx.beginPath(); cx.arc(tg.x, tg.y, pr, 0, 7); cx.fill(); if (tg.giver) text('!', tg.x, tg.y - 62 + Math.sin(t * 5) * 3, 26, '#ffd23f', 'center', 900); }

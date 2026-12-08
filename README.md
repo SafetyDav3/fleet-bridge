@@ -167,6 +167,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.16.0**: GFD's town stands up in 3D, GTA 2 style: buildings have real height and lean away from the camera as you drive past, with brick, concrete and steel walls, windows on every side that light up at night, and trees and street lamps that stand up too.
 - **2.15.0**: GFD is easy and fun: F punches (people drop cash) and honks, the sheriff is slower than you and easy to lose, and mission one gives you Codey's pickup: bump the truck three times or stop it and pull them out.
   Also: R retries a failed mission straight from the shop yard, the Mason respray is $50, cargo only takes damage from real crashes, and The Big One starts at two stars.
 - **2.14.0**: GFD, rebuilt: cars drive properly (they only got a seventh of their gas before), traffic turns like traffic, and the county has day and night with headlights, street lamps, lit windows, plowed snowbanks and tyre tracks.
