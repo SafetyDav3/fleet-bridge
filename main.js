@@ -33,7 +33,10 @@ const DEFAULTS = {
   phoneUrl: 'https://safetydav3.github.io/fleet-bridge/',   // the phone app (docs/ in this repo, on GitHub Pages)
   checkUpdates: true,   // look for a newer installer in the repo's releases
   autoCheck: true,      // ask a project's Claude once for a fresh status when the project goes stale
-  phoneCopy: true,      // copy Fleet Link posts to the status repo so the phone app sees them
+  phoneCopy: true,
+  pushAnswer: true,
+  lightUrl: '',         // an andon light on the desk: Fleet calls this address with {state} (red, yellow, green, blue, off) when it changes
+  speak: false,         // read alerts aloud in the theme's voice     // the phone notification for a decision carries its choices as buttons      // copy Fleet Link posts to the status repo so the phone app sees them
   summaryOn: true,      // a short summary of the day at summaryAt: what finished, what waits on you, what is still at work
   summaryAt: '17:00',
   openChatIn: 'app',    // 'app' = the Claude desktop app when it is installed, 'browser' = the default browser
@@ -123,12 +126,40 @@ function saveSettings() {
 const historyFile = () => path.join(app.getPath('userData'), 'history.json');
 let historyTimer = null;
 function saveHistory() { clearTimeout(historyTimer); historyTimer = setTimeout(() => { try { writeSafe(historyFile(), JSON.stringify(history)); } catch {} }, 2000); }
+// ---------- ETAs you can trust: the book of what each project promised and when it really finished ----------
+const etaFile = () => path.join(app.getPath('userData'), 'etabook.json');
+let etaBook = core.etaNewBook(), etaTimer = null, etaSeeded = false;
+try { const b = JSON.parse(fs.readFileSync(etaFile(), 'utf8')); if (b && Array.isArray(b.done)) etaBook = { open: b.open || {}, done: b.done }; } catch {}
+function saveEta() { clearTimeout(etaTimer); etaTimer = setTimeout(() => { try { writeSafe(etaFile(), JSON.stringify(etaBook)); } catch {} }, 2000); }
+// Jobs finished before this PC kept a book: the status repo can carry them (etabook.json at its root), read once a run.
+function seedEta(remote) {
+  let n = 0;
+  for (const d of (remote && Array.isArray(remote.done) ? remote.done : [])) {
+    if (!d || !d.id || !(d.ratio > 0) || !d.end) continue;
+    if (etaBook.done.some(x => x.id === d.id && x.end === d.end)) continue;
+    etaBook.done.push({ id: String(d.id), key: String(d.key || ''), start: Number(d.start) || 0, end: Number(d.end), ratio: Math.min(20, Math.max(0.05, Number(d.ratio))), n: Number(d.n) || 1, promised: Number(d.promised) || 0, took: Number(d.took) || 0 }); n++;
+  }
+  if (n) { etaBook.done.sort((a, b) => a.end - b.end); saveEta(); }
+  return n;
+}
+// What the window needs per project: how its ETAs usually land, and when the ETA it shows now was first given.
+function etaInfo() {
+  const out = {};
+  for (const p of projects) {
+    const st = core.etaStats(etaBook, p.id); if (!st) continue;
+    const o = etaBook.open[p.id], eta = Date.parse(p.eta);
+    const pr = o && o.promises.slice().reverse().find(x => x[1] === eta);
+    out[p.id] = { ...st, given: pr ? pr[0] : Date.parse(p.updated) || 0, jobs: etaBook.done.filter(d => d.id === p.id).slice(-8) };
+  }
+  return out;
+}
 function recordHistory() {
   let changed = false;
   for (const p of projects) {
     const h = history[p.id] || (history[p.id] = []), last = h[h.length - 1];
     if (!p.updated || (last && last.at === p.updated)) continue;
-    h.push({ at: p.updated, step: String(p.step || '').slice(0, 160), pct: p.pct == null ? null : Number(p.pct) || 0,
+    try { if (core.etaTrack(etaBook, p) || true) saveEta(); } catch {}
+    h.push({ at: p.updated, step: String(p.step || '').slice(0, 160), pct: p.pct == null ? null : Number(p.pct) || 0, ...(p.eta ? { eta: String(p.eta).slice(0, 40) } : {}),
       waiting: String(p.waiting || '').slice(0, 160), live: String(p.live || '').slice(0, 60), ...(p.done === true ? { done: true } : {}) });
     if (h.length > 80) h.splice(0, h.length - 80);   // enough for a busy day in the Today view, still a few KB
     changed = true;
@@ -363,6 +394,7 @@ async function githubDocs() {
   }
   shas = next;
   ghCache = docs;
+  if (!etaSeeded) { etaSeeded = true; try { seedEta(JSON.parse(await api(`repos/${settings.repo}/contents/etabook.json?ref=main`, { raw: true }))); } catch {} }
   // replies the phone saved on GitHub reach a Claude on Fleet Link too (one more cached listing per poll)
   try {
     const rl = (await api(`repos/${settings.repo}/contents/replies?ref=main`)).filter(f => /^[a-z0-9-]{1,60}\.json$/.test(f.name));
@@ -417,6 +449,7 @@ async function pollOnce() {
   if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); updateP = checkForUpdate().catch(() => {}); }
   sendStatus();
   if (ok) autoCheckIn().catch(() => {});
+  pollAnswers().catch(() => {});
   mirrorSoon();
   if (ok) { try { maybeSummary(); } catch {} }
 }
@@ -472,11 +505,46 @@ function powerState(now) {
   }
   return hint;
 }
+// ---------- the andon light: one state for the whole fleet, sent to a light on the desk when it changes ----------
+// red: something waits on you; yellow: something has gone quiet or stopped answering; green: work under way;
+// blue: a release just went live (for a minute); off: nothing running. Also written to FleetLink/light.json.
+let lightState = '', lightLive = {}, lightBlueUntil = 0;
+function fleetLight(now = Date.now()) {
+  const live = projects.filter(p => now - stamp(p) < 24 * 36e5);
+  for (const p of live) { const was = lightLive[p.id]; if (was !== undefined && p.live && p.live !== was) lightBlueUntil = now + 60000; lightLive[p.id] = p.live || ''; }
+  if (live.some(p => isWaiting(p) && p.done !== true && !(snoozed[p.id] && snoozed[p.id].until > now))) return 'red';
+  if (now < lightBlueUntil) return 'blue';
+  if (live.some(p => p.done !== true && !isWaiting(p) && isStale(p, now))) return 'yellow';
+  if (live.some(p => p.done !== true)) return 'green';
+  return 'off';
+}
+async function sendLight(state) {
+  try { fs.mkdirSync(LINK_DIR, { recursive: true }); writeSafe(path.join(LINK_DIR, 'light.json'), JSON.stringify({ state, at: new Date().toISOString() })); } catch {}
+  const url = String(settings.lightUrl || '').trim();
+  if (!/^https?:\/\/[^\s]+$/.test(url)) return;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+  try { await net.fetch(url.includes('{state}') ? url.replace('{state}', state) : url + (url.includes('?') ? '&' : '?') + 'state=' + state, { signal: ctl.signal, cache: 'no-store' }); } catch {} finally { clearTimeout(t); }
+}
+function updateLight() { const s2 = fleetLight(); if (s2 !== lightState) { lightState = s2; sendLight(s2).catch(() => {}); } }
+// ---------- New mission: a project that starts reporting before its Claude does ----------
+ipcOn('open-url', (_e, u) => { if (/^https:\/\/github\.com\/SafetyDav3\/fleet-bridge\//.test(String(u))) shell.openExternal(String(u)); });
+ipcHandle('new-mission', (_e, m) => {
+  const name = String(m && m.name || '').trim().slice(0, 80), task = String(m && m.task || '').trim().slice(0, 4000), where = m && m.where === 'chat' ? 'chat' : 'code';
+  if (!name || !task) return { ok: false, error: 'Give it a name and say what to do.' };
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'mission';
+  const prompt = task + '\n\nReport to my Fleet status app from the start and all the way through: /fleet. Use the project id "' + id + '" and the name "' + name + '".';
+  try { fs.mkdirSync(LINK_STATUS, { recursive: true }); writeSafe(path.join(LINK_STATUS, id + '.json'), JSON.stringify({ id, name, kind: where, step: 'Starting: waiting for its Claude to pick it up', pct: 0, updated: new Date().toISOString(), log: task.slice(0, 300) }, null, 2)); } catch {}
+  clipboard.writeText(prompt);
+  shell.openExternal(where === 'chat' ? 'https://claude.ai/new?q=' + encodeURIComponent(prompt) : 'https://claude.ai/code');
+  setTimeout(linkChanged, 200);
+  return { ok: true, id, where };
+});
 function sendStatus(force) {
   const now = Date.now();
+  try { updateLight(); } catch {}
   const powerHint = powerState(now);
   for (const id of Object.keys(snoozed)) if (snoozed[id].until <= now) delete snoozed[id];
-  const payload = { projects, feed, settings, dismissed, marked, pinned, acked, snoozed, replies, history, update, power, powerHint, justUpdated, summary, build: BUILD };
+  const payload = { etas: etaInfo(), projects, feed, settings, dismissed, marked, pinned, acked, snoozed, replies, history, update, power, powerHint, justUpdated, summary, build: BUILD };
   // Only send when something changed: a redraw throws away focus and any click that is half-way through.
   const sig = JSON.stringify({ ...payload, feed: { ...feed, at: feed.ok ? 0 : feed.at } });   // the poll time alone is not a change
   if (win && !win.isDestroyed() && (force || sig !== lastSent)) { lastSent = sig; win.webContents.send('status', payload); }
@@ -553,6 +621,31 @@ async function openChat(url) {
 // ---------- phone alerts through ntfy (optional) ----------
 // The topic name is the only key to the feed, so it should be long and random. Without pushDetail the phone gets
 // only the project name: the request text and the chat link stay on this PC.
+// A short fingerprint of the question a project is asking, so a tap on an old notification cannot answer a new question.
+const qHash = p => require('crypto').createHash('sha1').update(String(p.waiting || '') + '|' + JSON.stringify((core.cleanDecision(p.decision) || {}).options || [])).digest('hex').slice(0, 10);
+// Taps from the lock screen arrive on the reply topic. Fleet reads it each poll while phone alerts are on.
+let answerSince = '10m';
+async function pollAnswers() {
+  if (!settings.pushTopic || settings.pushAnswer === false) return 0;
+  const server = /^https:\/\/[^/\s]+$/.test(String(settings.pushServer)) ? settings.pushServer : DEFAULTS.pushServer;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+  let text = '';
+  try { const r = await net.fetch(server + '/' + encodeURIComponent(settings.pushTopic + '-answer') + '/json?poll=1&since=' + encodeURIComponent(answerSince), { signal: ctl.signal, cache: 'no-store' }); if (!r.ok) return 0; text = await r.text(); }
+  catch { return 0; } finally { clearTimeout(t); }
+  let n = 0;
+  for (const line of text.split('\n')) {
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (!m || m.event !== 'message') continue;
+    answerSince = m.id || answerSince;
+    const [id, key, q] = String(m.message || '').split('|');
+    const p = projects.find(x => x.id === id);
+    if (!p || !isWaiting(p) || qHash(p) !== q) continue;              // that question is gone or changed
+    if ((replies[id] || []).some(r => r.choice === key && Date.parse(r.at) > Date.parse(p.updated))) continue;   // already answered
+    const r = await sendReply(id, '', 'auto', key);
+    if (r && r.ok) { n++; notify('Answered from your phone', (p.name || id) + ': ' + key); }
+  }
+  return n;
+}
 async function pushToPhone(p) {
   const server = /^https:\/\/[^/\s]+$/.test(String(settings.pushServer)) ? settings.pushServer : DEFAULTS.pushServer;
   const headers = { Title: (p.title || 'Fleet: ' + (p.name || p.id) + ' is waiting on you').replace(/[^\x20-\x7e]/g, ''), Priority: p.title ? 'default' : 'high', Tags: p.title ? 'iphone' : 'pause_button' };
@@ -564,6 +657,14 @@ async function pushToPhone(p) {
   const d = core.cleanDecision(p.decision);
   const body = p.body || (settings.pushDetail ? String(p.waiting).slice(0, 500) + (d ? '\n' + d.options.map(core.choiceText).join(' · ') : '')
     : d ? 'A decision is waiting: tap to choose.' : 'Open Fleet or the chat to answer.');
+  // Answer from the lock screen: up to three of the choices as buttons. A tap posts "id|key|question" to a reply topic
+  // that Fleet listens to, and Fleet answers exactly as if you had tapped it on the bridge (if the question still stands).
+  if (d && settings.pushAnswer !== false && /^[a-z0-9-]{1,60}$/.test(String(p.id))) {
+    const q = qHash(p), opts = d.options.length > 3 ? d.options.slice(0, 2) : d.options;
+    const acts = opts.map(o => 'http, ' + JSON.stringify((o.key + ': ' + o.label).replace(/[^\x20-\x7e]/g, '').slice(0, 40)) + ', ' + server + '/' + encodeURIComponent(settings.pushTopic + '-answer') + ', method=POST, body=' + p.id + '|' + o.key + '|' + q + ', clear=true');
+    if (d.options.length > 3 && headers.Click) acts.push('view, "More choices", ' + headers.Click);
+    headers.Actions = acts.join('; ');
+  }
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await net.fetch(server + '/' + encodeURIComponent(settings.pushTopic), { method: 'POST', headers, body, signal: ctl.signal });
@@ -708,11 +809,11 @@ const ownPage = url => { try { const u = new URL(String(url)); return u.protocol
 const fromFleet = e => { try { return !!(e && e.senderFrame && ownPage(e.senderFrame.url)); } catch { return false; } };
 function ipcHandle(ch, fn) { ipcMain.handle(ch, (e, ...a) => (fromFleet(e) ? fn(e, ...a) : Promise.reject(new Error('Refused: not a Fleet page.')))); }
 function ipcOn(ch, fn) { ipcMain.on(ch, (e, ...a) => { if (fromFleet(e)) fn(e, ...a); }); }
-ipcHandle('get-settings', () => ({ settings, themes: THEMES, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
+ipcHandle('get-settings', () => ({ link: { dir: LINK_DIR, posting: localDocs().filter(d => Date.now() - stamp(d) < 7 * 864e5).length, download: 'https://github.com/' + APP_REPO + '/releases/latest/download/fleet-link.zip' }, settings, themes: THEMES, defaults: DEFAULTS, version: app.getVersion(), build: BUILD }));
 ipcHandle('set-settings', (_e, s) => {
   const clean = {};
   for (const k of Object.keys(DEFAULTS)) if (k in s) clean[k] = typeof DEFAULTS[k] === 'number' ? (ZERO_OK.includes(k) && Number.isFinite(Number(s[k])) && String(s[k]).trim() !== '' ? Number(s[k]) : Number(s[k]) || DEFAULTS[k]) : typeof DEFAULTS[k] === 'boolean' ? !!s[k] : String(s[k]).trim() || DEFAULTS[k];
-  if (!['consoles', 'tiles', 'list', 'today'].includes(clean.view)) delete clean.view;
+  if (!['consoles', 'tiles', 'list', 'today', 'inbox'].includes(clean.view)) delete clean.view;
   if (!SOUNDS.includes(clean.soundName)) delete clean.soundName;
   if ('openChatIn' in clean && !['app', 'browser'].includes(clean.openChatIn)) delete clean.openChatIn;
   if ('pushOpens' in clean && !['phone', 'chat'].includes(clean.pushOpens)) delete clean.pushOpens;
@@ -721,6 +822,7 @@ ipcHandle('set-settings', (_e, s) => {
   if ('remindMinutes' in clean) clean.remindMinutes = Math.max(0, Math.min(240, Math.round(clean.remindMinutes)));
   if ('pushAfterMinutes' in clean) clean.pushAfterMinutes = Math.max(1, Math.min(240, Math.round(clean.pushAfterMinutes)));
   for (const k of ['quietFrom', 'quietTo', 'summaryAt']) if (k in clean && !isClock(clean[k])) delete clean[k];
+  if ('lightUrl' in clean) { clean.lightUrl = String(clean.lightUrl || '').trim().slice(0, 300); if (clean.lightUrl && !/^https?:\/\/[^\s]+$/.test(clean.lightUrl)) delete clean.lightUrl; }
   if ('pushTopic' in clean && clean.pushTopic && !/^[A-Za-z0-9_-]{6,64}$/.test(clean.pushTopic)) delete clean.pushTopic;
   if ('pushServer' in clean && !/^https:\/\/[^/\s]+$/.test(clean.pushServer)) delete clean.pushServer;
   settings = fixTheme({ ...settings, ...clean });
@@ -736,7 +838,7 @@ ipcOn('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismis
 ipcOn('set-view', (_e, patch) => {
   if (patch && THEMES[patch.theme] && patch.theme !== settings.theme) { settings.theme = patch.theme; settings.color = THEMES[patch.theme].includes(patch.color) ? patch.color : THEMES[patch.theme][0]; }
   else if (patch && THEMES[settings.theme].includes(patch.color)) settings.color = patch.color;
-  if (patch && ['consoles', 'tiles', 'list', 'today'].includes(patch.view)) settings.view = patch.view;
+  if (patch && ['consoles', 'tiles', 'list', 'today', 'inbox'].includes(patch.view)) settings.view = patch.view;
   if (patch && typeof patch.motion === 'boolean') settings.motion = patch.motion;
   if (patch && typeof patch.dense === 'boolean') settings.dense = patch.dense;
   saveSettings(); sendStatus();
@@ -865,7 +967,7 @@ async function autoCheckIn() {
 }
 
 // A reply is typed words, or a tap on one of a decision's options (`choice` = its key), with optional words after it.
-ipcHandle('send-reply', async (_e, id, text, how, choice) => {
+async function sendReply(id, text, how, choice) {
   id = String(id || ''); text = String(text || '').trim().slice(0, 4000);
   const p = projects.find(x => x.id === id);
   if (!p) return { ok: false, error: 'That project is not reporting.' };
@@ -894,7 +996,7 @@ ipcHandle('send-reply', async (_e, id, text, how, choice) => {
     if (local) { out.saved = 'local'; delete out.error; }
   }
   const active = !isWaiting(p) && p.done !== true && Date.now() - (Date.parse(p.updated) || 0) < (Number(settings.staleMinutes) || 45) * 60000;
-  if (how === 'paste' || !out.saved || (!active && !listening(p))) {
+  if (how === 'paste' || (how !== 'auto' && (!out.saved || (!active && !listening(p))))) {   // 'auto': a tap from the phone never opens a chat on this PC
     const url = chatOf(p);
     if (url) { clipboard.writeText(msg.text); openChat(url); out.handed = 'chat'; }
     else if (!out.saved) return { ok: false, error: 'Could not save it (' + (out.error || 'no GitHub or Drive') + ') and this project has no chat link.' };
@@ -903,7 +1005,8 @@ ipcHandle('send-reply', async (_e, id, text, how, choice) => {
   replies[id] = replies[id].slice(-10);
   saveSettings(); sendStatus();
   return out;
-});
+}
+ipcHandle('send-reply', (_e, id, text, how, choice) => sendReply(id, text, how, choice));
 ipcOn('open-chat', (_e, id) => { const p = projects.find(x => x.id === id), url = p && chatOf(p); if (url) openChat(url); });
 ipcOn('snooze', (_e, id, text, minutes) => {
   const m = [15, 60].includes(Number(minutes)) ? Number(minutes) : 15;

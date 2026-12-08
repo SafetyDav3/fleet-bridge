@@ -1,7 +1,13 @@
 {
   "name": "fleet-link",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Connects every Claude session to the Fleet bridge status app on this PC: post a status in one call, read Dave's notes, and wait for his answer the moment he taps it. Local only: nothing leaves the PC.",
-  "author": { "name": "Dave Williams" },
-  "keywords": ["fleet", "status", "progress"]
+  "author": {
+    "name": "Dave Williams"
+  },
+  "keywords": [
+    "fleet",
+    "status",
+    "progress"
+  ]
 }

@@ -1,6 +1,6 @@
 // Fleet bridge status: the Options window.
 {
-const keys=['phoneCopy','summaryOn','summaryAt','autoCheck','theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
+const keys=['speak','lightUrl','pushAnswer','phoneCopy','summaryOn','summaryAt','autoCheck','theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
 const el=id=>document.getElementById(id);
 const COLOR_NAMES={classic:'Classic',deep:'Deep space',redalert:'Red alert',daylight:'Daylight',rosso:'Rosso red',blue:'Racing blue',green:'Green',amber:'Amber',white:'White',dark:'Dark',light:'Light'};
 let THEMES={};
@@ -20,6 +20,7 @@ document.querySelectorAll('.chips').forEach(g=>g.addEventListener('click',e=>{co
   if(g.id==='view')window.fleet.setView({view:b.dataset.v})}));
 el('motion').addEventListener('change',()=>window.fleet.setView({motion:el('motion').checked}));
 el('quit').onclick=()=>window.fleet.quit();
+window.fleet.getSettings().then(r=>{const L=r&&r.link;if(!L)return;el('linkState').textContent=L.posting?'On: '+L.posting+' project'+(L.posting>1?'s':'')+' posted through it this week.':'Not in use yet. Get it, then upload the zip as a plugin in the Claude app (Plugins, Upload).';el('getLink').onclick=e=>{e.preventDefault();window.fleet.openUrl?window.fleet.openUrl(L.download):window.open(L.download)}});
 el('checkNow').onclick=async e=>{e.preventDefault();const b=el('checkNow');b.disabled=true;el('chkMsg').textContent='Checking…';let r;try{r=await window.fleet.refresh()}catch(x){r={ok:false,error:String(x)}}
   el('chkMsg').textContent=!r.ok?'Cannot reach the reports: '+(r.error||'link down'):r.update?'Fleet '+r.update+' is ready: Update now is on the bridge.':r.changed?r.changed+' new report'+(r.changed>1?'s':'')+'.':'Up to date.';b.disabled=false};
 const sign=async()=>{const r=await window.fleet.signInState();el('signState').textContent=r.ok?'Yes, through the '+r.how+'.':r.error};sign();

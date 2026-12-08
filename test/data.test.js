@@ -196,6 +196,29 @@ const json = o => JSON.stringify(o, null, 2);
   M.writeSafe(f, '{"a":1}'); M.writeSafe(f, '{"a":2}');
   ok(JSON.parse(fs.readFileSync(f, 'utf8')).a === 2 && !fs.existsSync(f + '.tmp'), 'the new file replaces the old one and no .tmp is left');
 
+  // ---- ETAs you can trust: the book learns how each project's ETAs land ----
+  { const c = require(path.join(ROOT, 'docs', 'fleet-core.js')), b = c.etaNewBook(), T0 = Date.parse('2026-12-08T10:00:00Z'), T = m => new Date(T0 + m * 60000).toISOString();
+    // a job promised in 2 h, re-promised, done in 1 h: ratio 0.5
+    c.etaTrack(b, { id: 'w', updated: T(0), building: '1.2', eta: T(120) });
+    c.etaTrack(b, { id: 'w', updated: T(30), building: '1.2', eta: T(120) });
+    const f = c.etaTrack(b, { id: 'w', updated: T(60), live: '1.2', building: '1.3', eta: T(100) });
+    ok(f && f.ratio === 0.5 && f.key === '1.2' && b.open.w && b.open.w.key === '1.3', 'a release going live finishes its job (ratio ' + (f && f.ratio) + ') and opens the next');
+    c.etaTrack(b, { id: 'w', updated: T(70), building: 'something else', eta: T(200) });
+    ok(b.open.w.key === 'something else' && b.done.length === 1, 'a change of target is a new plan, not a finish');
+    // two more jobs that ran late, then the stats
+    for (const [s, e, end] of [[300, 360, 420], [500, 530, 560]]) { c.etaTrack(b, { id: 'w', updated: T(s), building: 'v' + s, eta: T(e) }); c.etaTrack(b, { id: 'w', updated: T(end), live: 'v' + s, done: true }); }
+    const st = c.etaStats(b, 'w');
+    ok(st && st.own && st.n === 3 && st.factor > 1.9 && st.factor < 2.1, 'three jobs: the project\'s own habit (' + (st && st.factor.toFixed(2)) + 'x)');
+    ok(c.etaStats(b, 'new') === null, 'fewer than 5 jobs across the fleet: no guess for a new project');
+    const L = c.etaLikely({ factor: 0.5, lo: 0.4, hi: 0.8 }, T0, T0 + 120 * 60000, T0);
+    ok(L && L.at === T0 + 60 * 60000 && L.lo < L.at && L.hi > L.at, 'a project that finishes in half the time: likely at half the promise');
+    ok(c.etaLikely({ factor: 0.5, lo: 0.4, hi: 0.8 }, T0, T0 + 120 * 60000, T0 + 90 * 60000).at === T0 + 90 * 60000, 'never likely in the past');
+    ok(/early/.test(c.etaHabit({ factor: 0.5 })) && /late/.test(c.etaHabit({ factor: 1.6 })) && c.etaHabit({ factor: 1 }) === 'usually on time', 'the habit in words');
+    // tiny promises are not counted (a 2-minute ETA tells nothing)
+    const b2 = c.etaNewBook(); c.etaTrack(b2, { id: 'x', updated: T(0), building: 'q', eta: T(2) }); c.etaTrack(b2, { id: 'x', updated: T(30), done: true });
+    ok(b2.done.length === 0, 'a promise under 5 minutes is not a measure');
+  }
+
   console.log('data: ' + passed + ' checks passed');
   fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(0);

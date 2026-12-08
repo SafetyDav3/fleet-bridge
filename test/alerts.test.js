@@ -19,14 +19,14 @@ const electron = {
   Tray: function () { return { setImage() {}, setToolTip() {}, setContextMenu() {}, on() {} }; },
   Menu: { buildFromTemplate: () => ({}) },
   Notification: Object.assign(function (o) { const h = {}; o.fire = ev => h[ev] && h[ev](); notes.push(o); return { on(ev, f) { h[ev] = f; }, show() {} }; }, { isSupported: () => true }),
-  ipcMain: { handle() {}, on() {} }, nativeImage: { createFromPath: () => ({}) }, shell: { openExternal: async u => { opened.push(u); } }, screen: { getAllDisplays: () => [] },
+  clipboard: { writeText: t => { global.__clip = t; } }, ipcMain: { handle(n, f) { (global.__ipc = global.__ipc || {})[n] = f; }, on() {} }, nativeImage: { createFromPath: () => ({}) }, shell: { openExternal: async u => { opened.push(u); } }, screen: { getAllDisplays: () => [] },
   safeStorage: { isEncryptionAvailable: () => false },
-  net: { fetch: async (url, o) => { if (/ntfy/.test(url)) { pushes.push({ url, ...o }); return { ok: true }; } throw new Error('offline'); } },
+  net: { fetch: async (url, o) => { if (/ntfy/.test(url)) { pushes.push({ url, ...o }); if (/-answer\/json/.test(url)) return { ok: true, text: async () => (global.__answers || []).map(m => JSON.stringify(m)).join('\n') }; return { ok: true }; } throw new Error('offline'); } },
 };
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') +
-  '\nmodule.exports = { ghDue, setLastGh: t => { lastGh = t; }, mirror, mergeReplyLocal, LINK_STATUS, LINK_REPLIES, setApi: f => { api = f; }, ghCache: () => ghCache, maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
+  '\nmodule.exports = { fleetLight, updateLight, pushToPhone, pollAnswers, qHash, ghDue, setLastGh: t => { lastGh = t; }, mirror, mergeReplyLocal, LINK_STATUS, LINK_REPLIES, setApi: f => { api = f; }, ghCache: () => ghCache, maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
 const M = m.exports;
@@ -186,6 +186,55 @@ passed++;
     assert.strictEqual(M.ghDue(now), true, 'a Fleet Link project waiting on you: watch for a phone answer');
     S.phoneCopy = false; assert.strictEqual(M.ghDue(now), false, 'with the phone copy off, not even then');
     S.phoneCopy = true; passed++;
+  }
+  { // answer from the lock screen: the push carries the choices, a tap on the reply topic answers the question
+    const S = M.settings(), keep = { pushTopic: S.pushTopic, repo: S.repo, driveFolder: S.driveFolder };
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'fleet-ans-'));
+    S.pushTopic = 'fleet-test-topic'; S.repo = ''; S.driveFolder = dir; S.pushAnswer = true;
+    const q = { id: 'ans', name: 'Ans', updated: new Date().toISOString(), waiting: 'Which finish?', decision: { q: 'Which finish?', options: [{ key: 'A', label: 'Matte' }, { key: 'B', label: 'Gloss' }] } };
+    M.set([q], { ok: true, at: Date.now() });
+    pushes.length = 0; await M.pushToPhone(q);
+    const acts = pushes[0] && pushes[0].headers.Actions;
+    assert.ok(acts && /http, "A: Matte", https:\/\/ntfy\.sh\/fleet-test-topic-answer, method=POST, body=ans\|A\|[0-9a-f]{10}, clear=true/.test(acts) && /"B: Gloss"/.test(acts), 'the phone notification carries the choices as buttons (' + acts + ')');
+    const h = M.qHash(q);
+    global.__answers = [{ id: 'x1', event: 'message', message: 'ans|B|' + h }, { id: 'x2', event: 'message', message: 'ans|A|0000000000' }];
+    const n = await M.pollAnswers();
+    assert.strictEqual(n, 1, 'one tap answered; a tap on an old question is ignored');
+    assert.ok(M.replies().ans.some(r => r.choice === 'B'), 'the tap is the same as choosing B on the bridge');
+    assert.ok(/B: Gloss/.test(fs.readFileSync(path.join(dir, 'ans.reply.json'), 'utf8')), 'and it reaches the Claude (Drive reply here)');
+    global.__answers = [{ id: 'x3', event: 'message', message: 'ans|B|' + h }];
+    assert.strictEqual(await M.pollAnswers(), 0, 'a second tap on the same question does not answer twice');
+    S.pushAnswer = false; pushes.length = 0; await M.pushToPhone(q);
+    assert.ok(!pushes[0].headers.Actions, 'with the option off, no buttons');
+    Object.assign(S, keep); S.pushAnswer = true; global.__answers = [];
+    passed++;
+  }
+  { // the andon light: one state for the fleet, sent to the light's address when it changes
+    const S = M.settings(), now = Date.now(), ago = m => new Date(now - m * 60000).toISOString();
+    S.lightUrl = 'https://andon.example/set?state={state}';
+    const calls = []; const keepFetch = electron.net.fetch;
+    electron.net.fetch = async (url, o) => { if (/andon\.example/.test(url)) { calls.push(url); return { ok: true }; } return keepFetch(url, o); };
+    M.set([{ id: 'w', name: 'W', updated: ago(1), step: 'x' }], { ok: true, at: now }); M.updateLight();
+    M.set([{ id: 'w', name: 'W', updated: ago(1), waiting: 'Pick' }], { ok: true, at: now }); M.updateLight(); M.updateLight();
+    M.set([{ id: 'w', name: 'W', updated: ago(90), step: 'x' }], { ok: true, at: now }); M.updateLight();
+    M.set([{ id: 'w', name: 'W', updated: ago(1), done: true }], { ok: true, at: now }); M.updateLight();
+    await new Promise(r => setTimeout(r, 50));
+    assert.deepStrictEqual(calls.map(u => u.split('=').pop()), ['green', 'red', 'yellow', 'off'], 'green at work, red when it needs you, yellow when quiet, off when done; sent once per change (' + calls.join(' ') + ')');
+    M.set([{ id: 'r', name: 'R', updated: ago(1), live: '1.0', step: 'x' }], { ok: true, at: now }); M.fleetLight(now);
+    M.set([{ id: 'r', name: 'R', updated: ago(0), live: '1.1', step: 'x' }], { ok: true, at: now });
+    assert.strictEqual(M.fleetLight(now), 'blue', 'a release going live turns it blue for a minute');
+    assert.strictEqual(M.fleetLight(now + 61000), 'green', 'then back to green');
+    electron.net.fetch = keepFetch; S.lightUrl = ''; passed++;
+  }
+  { // New mission: on the bridge at once, the task with /fleet on the clipboard, the right Claude opened
+    const mine = [], keepOpen = electron.shell.openExternal; electron.shell.openExternal = async u => { mine.push(u); };
+    const r = global.__ipc['new-mission']({ senderFrame: { url: 'file:///C:/fleet/renderer/index.html' } }, { name: 'Bed Configurator!', task: 'Build page one', where: 'chat' });
+    electron.shell.openExternal = keepOpen; const opened2 = mine;
+    const f = path.join(M.LINK_STATUS, 'bed-configurator.json');
+    assert.ok(r.ok && r.id === 'bed-configurator' && fs.existsSync(f) && JSON.parse(fs.readFileSync(f, 'utf8')).step.startsWith('Starting'), 'a new mission is on the bridge before its Claude starts');
+    assert.ok(/^https:\/\/claude\.ai\/new\?q=Build%20page%20one/.test(opened2[0]) && /%2Ffleet/.test(opened2[0]) && /bed-configurator/.test(decodeURIComponent(opened2[0])), 'a chat mission opens a new chat with the task and /fleet filled in');
+    assert.ok(!(await global.__ipc['new-mission']({ senderFrame: { url: 'file:///C:/fleet/renderer/index.html' } }, { name: '', task: 'x' })).ok, 'a mission needs a name');
+    fs.unlinkSync(f); passed++;
   }
   const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'win32' });
   const chat = 'https://claude.ai/code/session_abc';

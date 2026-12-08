@@ -127,6 +127,61 @@ async function run() {
     check(await js(`document.querySelectorAll('#decks .con').length`) > 1, 'Esc clears the search');
     await P({});
   }
+  { // Brief me, New mission (2.13.0)
+    const br = await js(`window.FleetBrief()`);
+    check(/^Captain\. \d+ at work, \d+ waiting on you\./.test(br) && /needs you:/.test(br), 'Brief me reads out the fleet in the bridge voice (' + br.slice(0, 80) + ')');
+    check(await js(`document.getElementById('briefBtn').textContent`) === 'Status report' && await js(`document.getElementById('newBtn').textContent`) === 'New mission', 'the bridge names its buttons in its own words');
+    await js(`document.getElementById('newBtn').click()`); await new Promise(r => setTimeout(r, 200));
+    check(await js(`document.getElementById('mdlg').open`), 'New mission opens its form');
+    await js(`document.getElementById('mgo').click()`); await new Promise(r => setTimeout(r, 200));
+    check(/name/.test(await js(`document.getElementById('mmsg').textContent`)), 'an empty form says what it needs');
+    await js(`document.getElementById('mname').value='Bed configurator';document.getElementById('mtask').value='Build page one';document.querySelector('input[name=mwhere][value=chat]').checked=true;document.getElementById('mgo').click()`); await new Promise(r => setTimeout(r, 200));
+    check(JSON.stringify(await js('window.__mission')) === JSON.stringify({ name: 'Bed configurator', task: 'Build page one', where: 'chat' }) && /new chat/.test(await js(`document.getElementById('mmsg').textContent`)), 'Start hands the mission to Fleet and says where it went');
+    await js(`document.getElementById('mdlg').close()`);
+  }
+  { // Inbox: every question in one place, keys to move and choose (2.13.0)
+    const P = (extra) => js(`window.__push(${JSON.stringify({ ...payload, ...extra })})`).then(() => new Promise(r => setTimeout(r, 250)));
+    const dq = { q: 'Pick', options: [{ key: 'A', label: 'Alpha' }, { key: 'B', label: 'Bravo' }] };
+    await P({ projects: projects.map(p => p.id === 'stale' ? { ...p, waiting: 'Pick one', decision: dq, updated: iso(30) } : p) });
+    check(/^Inbox \(\d\)$/.test(await js(`document.querySelector('.tbar [data-view=inbox]').textContent`)), 'the Inbox chip counts what waits on you');
+    await js(`document.querySelector('[data-view=inbox]').click()`); await new Promise(r => setTimeout(r, 300));
+    const items = await js(`[...document.querySelectorAll('.inbox .iq')].map(x=>x.dataset.id).join()`);
+    check(items.split(',').length >= 2 && items.split(',')[0] === 'stale', 'the inbox lists every waiting project, oldest first (' + items + ')');
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true}))`); await new Promise(r => setTimeout(r, 300));
+    check(/B/.test(await js(`(document.querySelector('.inbox .iq[data-id="stale"] .dec')||{}).textContent||''`)) && await js(`!!document.querySelector('.inbox .iq[data-id="stale"] [data-undo]')`), 'pressing 2 chooses B on the selected question, with its undo');
+    await js(`document.querySelector('.inbox .iq[data-id="stale"] [data-undo]').click()`); await new Promise(r => setTimeout(r, 200));
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`); await new Promise(r => setTimeout(r, 200));
+    check(await js(`document.querySelectorAll('.inbox .iq')[1].classList.contains('sel')`), 'the arrow keys move the selection');
+    await js(`document.querySelector('[data-view=consoles]').click()`); await P({});
+  }
+  { // ETAs you can trust: Likely time, hail answers, the ETA record, when everything lands (2.13.0)
+    const P = (extra) => js(`window.__push(${JSON.stringify({ ...payload, ...extra })})`).then(() => new Promise(r => setTimeout(r, 250)));
+    const now = Date.now(), at = m => new Date(now + m * 60000).toISOString();
+    const pr = projects.map(p => p.id === 'stale' ? { ...p, updated: iso(1), eta: at(120) } : p);
+    const etas = { stale: { factor: 0.5, lo: 0.4, hi: 0.8, n: 6, own: true, given: now - 60000, jobs: [{ key: '1.2', end: now - 864e5, promised: 120 * 60000, took: 60 * 60000, ratio: 0.5 }] } };
+    await P({ projects: pr, etas });
+    const lk = await js(`(document.querySelector('[data-id="stale"] .likely')||{}).textContent||''`);
+    check(/^Likely \d{1,2}:\d\d (AM|PM) · usually done early \(about 50% sooner\)$/.test(lk), 'a card shows when its ETA will likely land (' + lk + ')');
+    await P({ projects: pr, etas: { stale: { ...etas.stale, factor: 1, lo: 0.9, hi: 1.1 } } });
+    check(/^On track for /.test(await js(`(document.querySelector('[data-id="stale"] .likely')||{}).textContent||''`)), 'when the habit matches the promise: On track');
+    // hail: asking, then moved
+    const H = { stale: [{ at: iso(30), step: 'x', eta: at(60) }] };
+    await P({ projects: projects.map(p => p.id === 'stale' ? { ...p, updated: iso(20), eta: at(60) } : p), history: H, replies: { stale: [{ text: 'Fleet check-in', at: iso(5), ping: true }] } });
+    check(/^Asked for a fresh ETA at/.test(await js(`(document.querySelector('[data-id="stale"] .hail')||{}).textContent||''`)), 'after a hail, a card with no answer yet says it is asking');
+    await P({ projects: projects.map(p => p.id === 'stale' ? { ...p, updated: iso(1), eta: at(100) } : p), history: H, replies: { stale: [{ text: 'Fleet check-in', at: iso(5), ping: true }] } });
+    check(/^ETA moved 40 min later/.test(await js(`(document.querySelector('[data-id="stale"] .hail')||{}).textContent||''`)), 'an answer that moves the ETA says by how much');
+    await P({ projects: projects.map(p => p.id === 'stale' ? { ...p, updated: iso(1), eta: at(60) } : p), history: H, replies: { stale: [{ text: 'Fleet check-in', at: iso(5), ping: true }] } });
+    check(/^ETA confirmed/.test(await js(`(document.querySelector('[data-id="stale"] .hail')||{}).textContent||''`)), 'an answer with the same ETA confirms it');
+    // ETA record on the project's Log tab
+    await P({ projects: pr, etas });
+    await js(`location.hash='stale/log'`); await new Promise(r => setTimeout(r, 300));
+    check(/ETA record/.test(await js(`document.getElementById('pane').textContent`)) && /promised 2 h, took 60 min early/.test(await js(`document.querySelector('.erec').textContent`)), 'the Log tab shows the ETA record');
+    await js(`document.getElementById('backBtn').click()`);
+    await js(`document.querySelector('[data-view=today]').click()`); await new Promise(r => setTimeout(r, 300));
+    const land = await js(`[...document.querySelectorAll('.lrow')].map(r=>r.dataset.go+':'+r.querySelector('.lwhen').textContent).join(' | ')`);
+    check(/stale:\d{1,2}:\d\d (AM|PM) promised/.test(land), 'Today shows when everything lands, likely and promised (' + land.slice(0, 120) + ')');
+    await js(`document.querySelector('[data-view=consoles]').click()`); await P({ replies: {}, history: {}, etas: {} });
+  }
   { // List view: a waiting row keeps its Reply and close buttons inside the row, on one line (2.10.0)
     await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, view: 'list' } })})`); await new Promise(r => setTimeout(r, 300));
     const out = await js(`[...document.querySelectorAll('.row')].flatMap(r => { const R = r.getBoundingClientRect(); return [...r.querySelectorAll('button')].filter(b => { const B = b.getBoundingClientRect(); return B.right > R.right + 1 || B.bottom > R.bottom + 1; }).map(b => r.dataset.id + ':' + b.textContent); }).join(',')`);

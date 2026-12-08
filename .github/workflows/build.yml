@@ -42,4 +42,5 @@ jobs:
           # the first line of release notes is what Fleet shows on its Update now bar: take it from the README's Versions list
           line=$(grep -m1 -F -- "- **$v**:" README.md | sed "s/^- \*\*$v\*\*: *//" || true)
           printf '%s\n\nBuilt from %s after the tests passed. Fleet offers it as Update now; or download the installer and double-click it.\n' "${line:-Fleet $v}" "$(git rev-parse --short HEAD)" > notes.txt
-          gh release create "v$v" dist/*Setup*.exe --target "$GITHUB_SHA" --title "Fleet bridge status $v" --notes-file notes.txt
+          (cd link && 7z a -tzip ../dist/fleet-link.zip .claude-plugin .mcp.json server skills README.md >/dev/null)   # the Fleet Link plugin, for Options > Get Fleet Link
+          gh release create "v$v" dist/*Setup*.exe dist/fleet-link.zip --target "$GITHUB_SHA" --title "Fleet bridge status $v" --notes-file notes.txt
