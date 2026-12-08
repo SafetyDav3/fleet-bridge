@@ -104,8 +104,10 @@ async function run() {
     await P({ projects: projects.map(p => p.id === 'long' ? { ...p, reply_seen: iso(29) } : p), replies: { long: [{ text: 'Please also check phones', at: iso(30) }] } });
     check(!(await js(`!!document.querySelector('[data-id="long"] .nr')`)), 'once it has read the note, the flag goes');
     // Today
-    const H = { long: [{ at: iso(50), step: 'Building', pct: 40, waiting: '', live: '1.2' }, { at: iso(20), step: 'Testing', pct: 60, waiting: 'Approve?', live: '1.2' }, { at: iso(5), step: 'Released', pct: 100, waiting: '', live: '1.3', done: true }] };
-    await P({ history: H, replies: { long: [{ text: 'Yes, ship it', at: iso(15) }] }, summary: { at: iso(1), text: 's' } });
+    // times spread over today so far, local time (CI runs in UTC, often just after midnight)
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const T = f => new Date(d0.getTime() + f * (Date.now() - d0.getTime())).toISOString();
+    const H = { long: [{ at: T(.2), step: 'Building', pct: 40, waiting: '', live: '1.2' }, { at: T(.5), step: 'Testing', pct: 60, waiting: 'Approve?', live: '1.2' }, { at: T(.8), step: 'Released', pct: 100, waiting: '', live: '1.3', done: true }] };
+    await P({ history: H, replies: { long: [{ text: 'Yes, ship it', at: T(.65) }] }, summary: { at: T(.9), text: 's' } });
     await js(`document.querySelector('[data-view=today]').click()`); await new Promise(r => setTimeout(r, 300));
     const tl = await js(`[...document.querySelectorAll('.tlog li')].map(l => l.innerText.replace(/\\s+/g, ' ')).join(' || ')`);
     check(/Finished/.test(tl) && /Live: 1\.3/.test(tl) && /Asked you: Approve\?/.test(tl) && /You: Yes, ship it/.test(tl) && /Building/.test(tl), 'Today lists reports, finishes, releases, questions and your answers (' + tl.slice(0, 200) + ')');
