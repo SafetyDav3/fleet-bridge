@@ -128,9 +128,26 @@ async function run() {
     check(await js(`document.querySelectorAll('#decks .con').length`) > 1, 'Esc clears the search');
     await P({});
   }
+  { // Fleet's own ETA: from the pace of the reports, when Claude's ETA is missing or out of date (2.17.0)
+    const P = (extra) => js(`window.__push(${JSON.stringify({ ...payload, ...extra })})`).then(() => new Promise(r => setTimeout(r, 250)));
+    await P({ projects: [...payload.projects, { id: 'pace', name: 'Pace project', kind: 'code', step: 'Sweeping', pct: 60, updated: iso(0), eta: iso(10) }], history: { pace: [{ at: iso(20), step: 'a', pct: 20 }, { at: iso(10), step: 'b', pct: 40 }, { at: iso(0), step: 'c', pct: 60 }] } });
+    const pace = await js(`(document.querySelector('[data-id="pace"] .likely')||{}).textContent||''`);
+    check(/^Likely .* at its pace \(40% in 20 min\)/.test(pace), 'with its ETA gone by, Fleet works out when it will be done from its pace (' + pace + ')');
+    await P({});
+  }
   { // Brief me, New mission (2.13.0)
     const br = await js(`window.FleetBrief()`);
-    check(/^Captain\. \d+ at work, \d+ waiting on you\./.test(br) && /needs you:/.test(br), 'Brief me reads out the fleet in the bridge voice (' + br.slice(0, 80) + ')');
+    check(/^Captain\. \d+ under way, \d+ waiting on you\./.test(br) && /requests orders:/.test(br), 'Brief me reads out the fleet in the bridge voice (' + br.slice(0, 80) + ')');
+    // the voice: a Stop button while it reads, and the sound switch silences it
+    const voice = await js(`(() => { const said = [], st = { q: [], speaking: false, speak(u) { this.q.push(u); said.push(u.text); }, cancel() { const q = this.q; this.q = []; for (const u of q) if (u.onerror) u.onerror({}); }, getVoices() { return []; } };
+      Object.defineProperty(window, 'speechSynthesis', { value: st, configurable: true }); const b = document.getElementById('briefBtn'), m = [...document.querySelectorAll('#tools .btn')].find(x => /^Sound/.test(x.textContent)), out = [];
+      b.click(); out.push(b.textContent, b.getAttribute('aria-pressed'), said.length > 1);
+      b.click(); out.push(b.textContent, st.q.length);
+      b.click(); const last = st.q[st.q.length - 1]; last.onend({}); out.push(b.textContent);
+      b.click(); m.click(); out.push(b.textContent, st.q.length, m.textContent); const n0 = said.length; b.click(); out.push(b.textContent, said.length === n0); m.click();
+      return out; })()`);
+    check(voice[0] === '■ Stop' && voice[1] === 'true' && voice[2] && voice[3] === 'Status report' && voice[4] === 0 && voice[5] === 'Status report' && voice[6] === 'Status report' && voice[7] === 0 && voice[8] === 'Sound off' && voice[9] === 'Sound is off' && voice[10], 'the status report shows Stop while it reads, Stop and the end both put it back, and Sound off cuts the voice and keeps it quiet (' + voice + ')');
+    await new Promise(r => setTimeout(r, 1900));
     check(await js(`document.getElementById('briefBtn').textContent`) === 'Status report' && await js(`document.getElementById('newBtn').textContent`) === 'New mission', 'the bridge names its buttons in its own words');
     await js(`document.getElementById('newBtn').click()`); await new Promise(r => setTimeout(r, 200));
     check(await js(`document.getElementById('mdlg').open`), 'New mission opens its form');

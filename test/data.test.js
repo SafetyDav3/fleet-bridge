@@ -214,6 +214,12 @@ const json = o => JSON.stringify(o, null, 2);
     ok(L && L.at === T0 + 60 * 60000 && L.lo < L.at && L.hi > L.at, 'a project that finishes in half the time: likely at half the promise');
     ok(c.etaLikely({ factor: 0.5, lo: 0.4, hi: 0.8 }, T0, T0 + 120 * 60000, T0 + 90 * 60000).at === T0 + 90 * 60000, 'never likely in the past');
     ok(/early/.test(c.etaHabit({ factor: 0.5 })) && /late/.test(c.etaHabit({ factor: 1.6 })) && c.etaHabit({ factor: 1 }) === 'usually on time', 'the habit in words');
+    // Fleet's own ETA from the pace of the reports
+    const H = [{ at: T(0), pct: 90, done: true }, { at: T(10), pct: 10 }, { at: T(30), pct: 30 }, { at: T(50), pct: 50 }];
+    const pc = c.etaPace(H, 50, T(50));
+    ok(pc && pc.at === Date.parse(T(100)) && pc.p0 === 10, 'at 1% a minute, 50% done means about 50 more minutes; the last job is not counted');
+    ok(c.etaPace(H, 50, T(51)) && c.etaPace([{ at: T(49), pct: 40 }], 50, T(50)) === null, 'two minutes of reports is too few to tell a pace');
+    ok(c.etaPace(H, 100, T(50)) === null && c.etaPace(H, 0, T(50)) === null && c.etaPace([{ at: T(0), pct: 50 }], 50, T(30)) === null, 'nothing to say at 0%, at 100% or when it has not moved');
     // tiny promises are not counted (a 2-minute ETA tells nothing)
     const b2 = c.etaNewBook(); c.etaTrack(b2, { id: 'x', updated: T(0), building: 'q', eta: T(2) }); c.etaTrack(b2, { id: 'x', updated: T(30), done: true });
     ok(b2.done.length === 0, 'a promise under 5 minutes is not a measure');

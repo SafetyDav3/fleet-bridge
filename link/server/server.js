@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 
-const SERVER = { name: 'fleet-link', version: '1.1.0' };
+const SERVER = { name: 'fleet-link', version: '1.2.0' };
 const DIR = process.env.FLEET_LINK_DIR || path.join(process.env.LOCALAPPDATA ||
   (process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support') : path.join(os.homedir(), '.local', 'share')), 'FleetLink');
 const STATUS = path.join(DIR, 'status'), REPLIES = path.join(DIR, 'replies');
@@ -56,7 +56,7 @@ function say(msgs) {
 const TOOLS = [
   {
     name: 'fleet_post',
-    description: 'Post this project\'s status to the Fleet bridge on Dave\'s PC. It shows at once. Fields are merged into the last status (send only what changed; null removes a field); `updated` is set to now. The answer includes any new messages from Dave, which count as read: act on them. Fields: id, name, kind (code|chat), step, pct, eta (ISO), eta_label, stages [{name,state:done|now|todo}], workers [{name,state:active|done}], log, next, waiting ("" or what Dave must do), decision {q, options:[{key,label,detail,recommended}]}, live, building, code, chat (this conversation\'s https://claude.ai/ link), done (true when finished), listening, next_check.',
+    description: 'Post this session\'s status to the Fleet bridge on Dave\'s PC, without being asked: at the start of a task, at each milestone, when the ETA changes, and before you stop (done:true, or waiting when you need Dave). It shows at once. Fields are merged into the last status (send only what changed; null removes a field); `updated` is set to now. The answer includes any new messages from Dave, which count as read: act on them. Fields: id, name, kind (code|chat), step, pct, eta (ISO), eta_label, stages [{name,state:done|now|todo}], workers [{name,state:active|done}], log, next, waiting ("" or what Dave must do), decision {q, options:[{key,label,detail,recommended}]}, live, building, code, chat (this conversation\'s https://claude.ai/ link), done (true when finished), listening, next_check.',
     inputSchema: { type: 'object', properties: { status: { type: 'object', description: 'The status fields. id is required; name on the first post.' }, replace: { type: 'boolean', description: 'true: replace the whole status instead of merging.' } }, required: ['status'] },
   },
   {
@@ -89,7 +89,7 @@ function toolPost(a) {
   const prev = a.replace ? {} : (readJSON(statusFile(id)) || {});
   const next = { ...prev };
   for (const [k, v] of Object.entries(s)) { if (k.startsWith('_')) continue; if (v === null) delete next[k]; else next[k] = v; }
-  next.id = id; next.updated = new Date().toISOString();
+  next.id = id; next.updated = next.posted_at = new Date().toISOString(); delete next.hook_wait; if (next.done === true || next.waiting) next.busy = false;
   if (!next.name) throw new Error('name is required on the first post');
   if (next.waiting === '' || next.waiting == null) delete next.decision;   // a cleared question takes its options with it
   const text = JSON.stringify(next);
@@ -137,7 +137,7 @@ async function handle(msg) {
   if (id === undefined || id === null) return;
   try {
     if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: (params && params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: SERVER,
-      instructions: 'Fleet Link is how this session reports to the Fleet bridge on Dave\'s PC. Use fleet_post for every status update (it also hands over Dave\'s new messages), fleet_replies between steps of long work, and fleet_wait when you need his answer.' } });
+      instructions: 'Fleet is Dave\'s status app: it shows him every Claude session that is working, what it is doing, when it will be done, and which ones need him. Report to it without being asked. Post with fleet_post at the start of any task that takes more than a couple of steps (step, pct, an honest eta), at each milestone or about every 10 minutes, whenever the plan or the ETA changes, and as your last action before you stop: done:true when finished, or waiting set to exactly what Dave must do (with a decision when it is a choice). Every question you put to Dave goes in waiting too, not only in the chat: that is how he finds out. fleet_post also hands you Dave\'s new messages: act on them. Use fleet_replies between steps of long work and fleet_wait when you are waiting on his answer.' } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
     if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     if (method === 'tools/call') {
@@ -153,4 +153,4 @@ if (require.main === module) {
   const rl = readline.createInterface({ input: process.stdin });
   rl.on('line', line => { if (!line.trim()) return; let m; try { m = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); } handle(m); });
 }
-module.exports = { HANDLERS, DIR };
+module.exports = { HANDLERS, DIR, STATUS, ID, readJSON, writeJSON, statusFile, replyFile, unread, say };

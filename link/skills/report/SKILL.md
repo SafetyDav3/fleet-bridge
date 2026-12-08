@@ -1,9 +1,11 @@
 ---
 name: report
-description: How to report progress to the Fleet bridge status app through Fleet Link. Use when the person types /fleet, p or progress, asks for status, or a project should report to Fleet, and this session has the fleet_post tool.
+description: Report to Dave's Fleet status app through Fleet Link without being asked. Use at the start of any task that takes more than a couple of steps, at each milestone, whenever you need Dave's answer, and before you stop, whenever this session has the fleet_post tool; also when he types /fleet, p or progress.
 ---
 
 # Reporting to Fleet through Fleet Link
+
+Report without being asked. Fleet is how Dave knows which sessions are working, what they are doing, when they will be done and which ones need him, so a session that does not post is invisible to him.
 
 Fleet is a status app on the person's PC. With Fleet Link, a status post is one tool call and shows on Fleet at once.
 

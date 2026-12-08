@@ -13,15 +13,15 @@ let acked={}, snoozed={}, history={}, update=null, power=null, powerHint=null, p
 const powerOut=()=>!!(power&&power.until>Date.now());
 // The words follow the theme: a starship bridge, a supercar's pit wall, a flight-control room, the shop floor, or plain.
 const WORDS={bridge:{status:'Bridge status',eta:'Warp to live',log:"Captain's log",crew:'Away team',none:'No away team deployed',deck1:'Engineering decks',deck2:'Science and operations',title:'Fleet // Bridge status',
-   newm:'New mission',brief:'Status report',hello:'Captain. ',ping:'Hail the fleet',power:'Warp core',tag:'Yellow alert',off:'Warp core offline',head:'Dilithium depleted',back:'Warp power in',body:'Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.',hold:'Fleet holds the fleet on reserve power and tells you when it is back.',quiet:'All consoles went quiet at',all:'All consoles',cards:'Consoles'},
+   newm:'New mission',brief:'Status report',run:'under way',need:'requests orders',by:'arriving',calm:'All decks quiet.',hello:'Captain. ',ping:'Hail the fleet',power:'Warp core',tag:'Yellow alert',off:'Warp core offline',head:'Dilithium depleted',back:'Warp power in',body:'Claude usage is used up. The fleet is holding position on reserve power; nothing is lost, and every project picks up when power returns.',hold:'Fleet holds the fleet on reserve power and tells you when it is back.',quiet:'All consoles went quiet at',all:'All consoles',cards:'Consoles'},
  cockpit:{status:'Telemetry',eta:'Lap to live',log:'Pit log',crew:'Pit crew',none:'No pit crew out',deck1:'Garage',deck2:'Pit wall',title:'Fleet // Cockpit',
-   newm:'New run',brief:'Radio check',hello:'Box box. ',ping:'Radio the pits',power:'Fuel',tag:'Box box',off:'Out of fuel',head:'Running on fumes',back:'Refuelled in',body:'Claude usage is used up. Every car is parked in the pits; nothing is lost, and each one rolls back out when the tank fills.',hold:'Fleet parks every car and tells you when the tank is full again.',quiet:'Every car went quiet at',all:'All cars',cards:'Gauges'},
+   newm:'New run',brief:'Radio check',run:'on track',need:'needs you on the radio',by:'in at',calm:'Track is clear.',hello:'Box box. ',ping:'Radio the pits',power:'Fuel',tag:'Box box',off:'Out of fuel',head:'Running on fumes',back:'Refuelled in',body:'Claude usage is used up. Every car is parked in the pits; nothing is lost, and each one rolls back out when the tank fills.',hold:'Fleet parks every car and tells you when the tank is full again.',quiet:'Every car went quiet at',all:'All cars',cards:'Gauges'},
  mission:{status:'Mission status',eta:'T-minus',log:'Flight log',crew:'Flight crew',none:'No crew on console',deck1:'Flight',deck2:'Ground',title:'Fleet // Mission Control',
-   newm:'New mission',brief:'Status check',hello:'Flight. ',ping:'Poll consoles',power:'Power',tag:'Hold',off:'Count on hold',head:'Power budget spent',back:'Count resumes in',body:'Claude usage is used up. Every flight is holding; nothing is lost, and the count picks up when power is back.',hold:'Fleet holds the count and calls it when power is back.',quiet:'Every console went quiet at',all:'All consoles',cards:'Consoles'},
+   newm:'New mission',brief:'Status check',run:'on console',need:'needs a go from you',by:'nominal for',calm:'All consoles quiet.',hello:'Flight. ',ping:'Poll consoles',power:'Power',tag:'Hold',off:'Count on hold',head:'Power budget spent',back:'Count resumes in',body:'Claude usage is used up. Every flight is holding; nothing is lost, and the count picks up when power is back.',hold:'Fleet holds the count and calls it when power is back.',quiet:'Every console went quiet at',all:'All consoles',cards:'Consoles'},
  andon:{status:'Status',eta:'Done by',log:'Notes',crew:'Crew',none:'Nobody on it',deck1:'Shop floor',deck2:'Office',title:'Fleet // Shop Floor',
-   newm:'New job',brief:'Brief me',hello:'',ping:'Check in',power:'Usage',tag:'Line down',off:'Out of Claude usage',head:'Waiting on usage',back:'Back up in',body:'Claude usage is used up. Every job is parked where it stopped; nothing is lost, and work picks up when usage comes back.',hold:'Fleet parks the jobs and tells you when usage is back.',quiet:'Everything went quiet at',all:'All jobs',cards:'Board'},
+   newm:'New job',brief:'Brief me',run:'running',need:'needs you',by:'done by',calm:'Nothing running.',hello:'',ping:'Check in',power:'Usage',tag:'Line down',off:'Out of Claude usage',head:'Waiting on usage',back:'Back up in',body:'Claude usage is used up. Every job is parked where it stopped; nothing is lost, and work picks up when usage comes back.',hold:'Fleet parks the jobs and tells you when usage is back.',quiet:'Everything went quiet at',all:'All jobs',cards:'Board'},
  minimal:{status:'Status',eta:'Due',log:'Log',crew:'Helpers',none:'No helpers',deck1:'Claude Code',deck2:'Chats and projects',title:'Fleet',
-   newm:'New',brief:'Brief me',hello:'',ping:'Check in',power:'Usage',tag:'Paused',off:'Out of Claude usage',head:'Out of usage',back:'Back in',body:'Claude usage is used up. Nothing is lost; every project picks up where it stopped when usage comes back.',hold:'Fleet waits and tells you when usage is back.',quiet:'Everything went quiet at',all:'All projects',cards:'Cards'}};
+   newm:'New',brief:'Brief me',run:'running',need:'needs you',by:'done by',calm:'Nothing running.',hello:'',ping:'Check in',power:'Usage',tag:'Paused',off:'Out of Claude usage',head:'Out of usage',back:'Back in',body:'Claude usage is used up. Nothing is lost; every project picks up where it stopped when usage comes back.',hold:'Fleet waits and tells you when usage is back.',quiet:'Everything went quiet at',all:'All projects',cards:'Cards'}};
 // The second line of the clock: a stardate on the bridge, plain words elsewhere.
 function clockLine(n){const d=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
   return theme==='bridge'?'Stardate '+stardate():theme==='cockpit'?d.toUpperCase():theme==='mission'?'Day '+String(Math.floor((n-new Date(n.getFullYear(),0,1))/864e5)+1).padStart(3,'0')+' · UTC '+String(n.getUTCHours()).padStart(2,'0')+':'+String(n.getUTCMinutes()).padStart(2,'0'):d}
@@ -106,18 +106,23 @@ let speakOn=false;
 function voiceOf(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[],en=vs.filter(v=>/^en/i.test(v.lang)),f=re=>en.find(v=>re.test(v.name));
   const fem=f(/zira|aria|jenny|female|samantha|susan|hazel/i),mal=f(/david|guy|mark|male|george|daniel/i);
   return theme==='bridge'?{v:fem||en[0],rate:.95,pitch:1.05}:theme==='cockpit'?{v:mal||en[0],rate:1.15,pitch:.9}:theme==='mission'?{v:mal||en[0],rate:1,pitch:.8}:{v:en[0],rate:1,pitch:1}}
-function say(text){try{if(!window.speechSynthesis||!text)return;const o=voiceOf(),u=new SpeechSynthesisUtterance(String(text).slice(0,600));if(o.v)u.voice=o.v;u.rate=o.rate;u.pitch=o.pitch;speechSynthesis.speak(u)}catch{}}
+function say(text,done){try{if(!window.speechSynthesis||!text||!sound){if(done)done();return}const o=voiceOf(),parts=(String(text).slice(0,1600).match(/[^.!?]+[.!?]*/g)||[]).map(t=>t.trim()).filter(Boolean);let last=null;
+  for(const t of parts){const u=new SpeechSynthesisUtterance(t);if(o.v)u.voice=o.v;u.rate=o.rate;u.pitch=o.pitch;speechSynthesis.speak(u);last=u}if(last&&done)last.onend=last.onerror=()=>done();else if(done)done()}catch{if(done)done()}}
+let briefing=false;
+function labelBrief(){if(typeof briefBtn==='undefined')return;briefBtn.textContent=briefing?'■ Stop':wd('brief');briefBtn.setAttribute('aria-pressed',String(briefing));briefBtn.classList.toggle('talking',briefing)}
+function stopTalk(){try{if(window.speechSynthesis)speechSynthesis.cancel()}catch{}briefing=false;labelBrief()}
 const sent=t=>String(t).trim().replace(/[\s.!?:;,]+$/,'')+'.';
 function briefText(){const live=projects.filter(p=>!isHidden(p)&&!isDone(p)),wt=live.filter(isWait),run=live.filter(p=>!isWait(p)),na=live.filter(notAnswering);
-  const parts=[wd('hello')+(live.length?run.length+' at work'+(wt.length?', '+wt.length+' waiting on you':'')+'.':'Nothing is running.')];
-  for(const p of wt.slice(0,4))parts.push(sent((p.name||p.id)+' needs you: '+String(p.waiting).slice(0,140)));
-  for(const p of run.slice(0,5)){const L=likelyOf(p),eta=Date.parse(p.eta);parts.push(String(p.step||'working').slice(0,90).replace(/[\s.!?:;,]+$/,'').replace(/^/,(p.name||p.id)+': ')+(L?', likely done at '+hm(new Date(L.at)):eta>Date.now()?', due at '+hm(new Date(eta)):'')+'.')}
+  const parts=[wd('hello')+(live.length?run.length+' '+wd('run')+(wt.length?', '+wt.length+' waiting on you':'')+'.':wd('calm'))];
+  for(const p of wt.slice(0,4))parts.push(sent((p.name||p.id)+' '+wd('need')+': '+String(p.waiting).slice(0,140)));
+  for(const p of run.slice(0,5)){const L=likelyOf(p),eta=Date.parse(p.eta);parts.push(String(p.step||'working').slice(0,90).replace(/[\s.!?:;,]+$/,'').replace(/^/,(p.name||p.id)+': ')+(L?', '+wd('by')+' '+hm(new Date(L.at)):eta>Date.now()?', '+wd('by')+' '+hm(new Date(eta)):'')+'.')}
   if(na.length)parts.push(na.map(p=>p.name||p.id).join(' and ')+(na.length>1?' are':' is')+' not answering.');
   return parts.join(' ')}
 let spokenWait=null;
 window.FleetBrief=()=>briefText();   // the words Brief me reads, for the tests
-function likelyOf(p){const st=etas[p.id],eta=Date.parse(p.eta);if(!st||!eta||isDone(p)||eta<Date.now())return null;return FC.etaLikely(st,st.given,eta,Date.now())}
-function likelyHTML(p){const L=likelyOf(p),st=etas[p.id];if(!L)return '';const near=Math.abs(L.at-Date.parse(p.eta))<5*60000;
+function likelyOf(p){if(isDone(p))return null;const st=etas[p.id],eta=Date.parse(p.eta);if(st&&eta&&eta>=Date.now())return FC.etaLikely(st,st.given,eta,Date.now());
+  if(isWait(p))return null;const P=FC.etaPace(history[p.id]||[],p.pct,p.updated);return P&&P.at>Date.now()?{at:P.at,pace:P}:null}
+function likelyHTML(p){const L=likelyOf(p),st=etas[p.id];if(!L)return '';if(L.pace){const P=L.pace,m=Math.max(1,Math.round((Date.parse(p.updated)-P.from)/60000));return '<div class="sub likely" title="'+esc('Fleet worked this out itself: '+P.p0+'% to '+P.p1+'% took '+m+' min')+'">Likely '+esc(hm(new Date(L.at)))+' · at its pace ('+(P.p1-P.p0)+'% in '+m+' min)</div>'}const near=Math.abs(L.at-Date.parse(p.eta))<5*60000;
   return '<div class="sub likely" title="'+esc('From '+st.n+' finished job'+(st.n>1?'s':'')+(st.own?' of this project':' across the fleet')+': half of them landed between '+hm(new Date(L.lo))+' and '+hm(new Date(L.hi)))+'">'+(near?'On track for ':'Likely ')+esc(hm(new Date(L.at)))+' · '+esc(FC.etaHabit(st))+(st.own?'':' across the fleet')+'</div>'}
 // After a hail: is this ETA fresh? asking, confirmed, moved, or no answer yet
 function hailHTML(p){if(isDone(p))return '';const r=(replies[p.id]||[]).filter(x=>x.ping),c=r[r.length-1],h=c?Date.parse(c.at):0;if(!h||Date.now()-h>45*60000)return '';
@@ -422,7 +427,7 @@ function render(){
   const db=$('denseBtn');if(db){db.setAttribute('aria-pressed',String(dense));db.hidden=view!=='consoles'}
   {const q=$('q');if(q)q.hidden=!(query||projects.filter(p=>!isHidden(p)).length>=6)||view==='today'||view==='inbox'||!!solo}
   {const ib=document.querySelector('.tbar [data-view=inbox]');if(ib){const n=projects.filter(p=>!isHidden(p)&&isWait(p)).length;ib.textContent='Inbox'+(n?' ('+n+')':'')}}
-  $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');labelCheck();briefBtn.textContent=wd('brief');newBtn.textContent=wd('newm');$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
+  $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');labelCheck();labelBrief();newBtn.textContent=wd('newm');$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
     const txt=wd('log')+': '+(p.log||'No entries.');
@@ -596,12 +601,12 @@ checkBtn.id='checkBtn';checkBtn.title='Ask for a fresh status: the quiet project
 function labelCheck(){const n=quietOnes().length;if(!checkBtn.disabled)checkBtn.textContent=wd('ping')+(n>1?' ('+n+')':'')}
 const warpBtn=tool('Warp core','gh',()=>{if(powerOut()){powerHidden=false;showPower()}else{powerSet=!powerSet;el_reset();showPower()}$('power').scrollIntoView({block:'nearest'})});
 warpBtn.title='Claude usage ran out? Set when it comes back, and Fleet counts down to it';
-const muteBtn=tool('Sound on','gh',()=>{sound=!sound;muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});
-muteBtn.title='Alert sounds on or off (notifications still show)';
+const muteBtn=tool('Sound on','gh',()=>{sound=!sound;if(!sound)stopTalk();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));window.fleet.setMute(!sound)});
+muteBtn.title='Sounds and the voice on or off (notifications still show)';
 const fullBtn=tool('Full screen','gh',()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})});
 fullBtn.title='Fill the screen (F11). Esc leaves full screen.';
 addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fullBtn.textContent=on?'Exit full screen':'Full screen';fullBtn.setAttribute('aria-pressed',String(on))});
-const briefBtn=tool('Brief me','gh',()=>{if(window.speechSynthesis&&speechSynthesis.speaking){speechSynthesis.cancel();return}say(briefText())});briefBtn.id='briefBtn';briefBtn.title='Read out where every project stands (click again to stop)';
+const briefBtn=tool('Brief me','gh',()=>{if(briefing){stopTalk();return}if(!sound){briefBtn.textContent='Sound is off';setTimeout(labelBrief,1800);return}briefing=true;labelBrief();say(briefText(),()=>{briefing=false;labelBrief()})});briefBtn.id='briefBtn';briefBtn.title='Read out where every project stands (click again to stop)';
 const newBtn=tool('New mission','gh',()=>{const d=$('mdlg');if(d&&!d.open){$('mmsg').textContent='';d.showModal();$('mname').focus()}});newBtn.id='newBtn';newBtn.title='Start a new project that reports to Fleet from its first minute';
 const gameBtn=tool('Games','gh',()=>window.FleetGames&&window.FleetGames.open());
 gameBtn.title='Waiting games: Forklift Crossing, Flappy Gusset, Inbox Asteroids. They pause when a project needs you.';

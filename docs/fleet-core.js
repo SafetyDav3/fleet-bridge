@@ -98,6 +98,21 @@
     const at = f => Math.max(now || 0, given + (eta - given) * f);
     return { at: at(stat.factor), lo: at(stat.lo), hi: at(stat.hi) };
   }
+  // When a job will be done at the pace it is going: from the reports of this run (since its percent last fell), the
+  // earliest one at least 3 minutes back with a lower percent. No ETA needed from Claude.
+  function etaPace(hist, pct, at) {
+    const now = Date.parse(at), p1 = Number(pct);
+    if (!now || !(p1 > 0 && p1 < 100) || !Array.isArray(hist)) return null;
+    let start = hist.length;
+    for (let i = hist.length - 1; i >= 0; i--) { const h = hist[i]; if (!h || h.pct == null) continue; if (h.done || Number(h.pct) > p1) break; start = i; }
+    for (let i = start; i < hist.length; i++) {
+      const h = hist[i], t = Date.parse(h && h.at), p0 = Number(h && h.pct);
+      if (!t || h.pct == null || !(p0 < p1) || now - t < 180000) continue;
+      const left = (100 - p1) * (now - t) / (p1 - p0);
+      return left > 0 && left < 86400000 ? { at: now + left, from: t, p0, p1 } : null;
+    }
+    return null;
+  }
   // The words for a project's habit, for a person: "usually early", "usually on time", "usually late".
   function etaHabit(stat) {
     if (!stat) return '';
@@ -105,5 +120,5 @@
     return f < 0.85 ? 'usually done early (about ' + pct + '% sooner)' : f > 1.15 ? 'usually runs late (about ' + pct + '% longer)' : 'usually on time';
   }
 
-  return { cleanDecision, choiceText, replyRecord, toBase64, fromBase64, etaNewBook, etaTrack, etaStats, etaLikely, etaHabit };
+  return { cleanDecision, choiceText, replyRecord, toBase64, fromBase64, etaNewBook, etaTrack, etaStats, etaLikely, etaHabit, etaPace };
 });
