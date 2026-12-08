@@ -72,6 +72,7 @@ let win = null, optWin = null, tray = null, quitting = false;
 let settings = { ...DEFAULTS };
 let projects = [];          // latest parsed status docs
 let shas = {};              // file name -> sha, to fetch only what changed
+let replyShas = {};         // reply file name -> sha already merged into Fleet Link
 let feed = { ok: false, error: 'Connecting…', at: 0 };
 let seenWaiting = null;
 let lastChime = 0;          // when the alert sound last played
@@ -237,6 +238,86 @@ function driveDir() {
   return '';
 }
 const stamp = d => { const t = Date.parse(d && d.updated); return isNaN(t) ? 0 : t; };
+// ---------- Fleet Link: Claude sessions on this PC post straight into a local folder (the fleet-link connector) ----------
+// Fleet watches it, so a post shows at once; replies go into the same folder and fleet_wait hands them over the moment
+// they land. Fleet copies local posts up to GitHub for the phone and brings phone replies down. No network needed.
+const LINK_DIR = process.env.FLEET_LINK_DIR || path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'FleetLink');
+const LINK_STATUS = path.join(LINK_DIR, 'status'), LINK_REPLIES = path.join(LINK_DIR, 'replies');
+function localDocs() {
+  let names = []; try { names = fs.readdirSync(LINK_STATUS); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    if (!/^[a-z0-9-]{1,60}\.json$/.test(name)) continue;
+    const full = path.join(LINK_STATUS, name);
+    let d; try { d = JSON.parse(fs.readFileSync(full, 'utf8')); } catch { continue; }
+    if (d && typeof d === 'object') out.push({ ...d, id: name.slice(0, -5), _local: full, _source: 'local' });
+  }
+  return out;
+}
+const hasLocal = id => { try { return fs.statSync(path.join(LINK_STATUS, id + '.json')).isFile(); } catch { return false; } };
+function saveReplyLocal(p, msg) {
+  const file = path.join(LINK_REPLIES, p.id + '.json');
+  fs.mkdirSync(LINK_REPLIES, { recursive: true });
+  const rec = replyRecord(readJSON(file), p, msg);
+  writeSafe(file, JSON.stringify(rec, null, 2));
+  return rec;
+}
+// A reply the phone saved on GitHub, merged into the local reply file so a Claude on Fleet Link gets it too.
+function mergeReplyLocal(id, remote) {
+  const file = path.join(LINK_REPLIES, id + '.json'), cur = readJSON(file) || { id, messages: [] };
+  const list = m => Array.isArray(m && m.messages) ? m.messages : m && m.text && m.at ? [{ text: m.text, at: m.at }] : [];
+  const have = new Set(list(cur).map(m => m.at + '|' + m.text));
+  const add = list(remote).filter(m => m && m.at && typeof m.text === 'string' && !have.has(m.at + '|' + m.text));
+  if (!add.length) return false;
+  const messages = [...list(cur), ...add].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-20);
+  fs.mkdirSync(LINK_REPLIES, { recursive: true });
+  writeSafe(file, JSON.stringify({ id, text: messages.map(m => m.text).join('\n\n'), at: messages[messages.length - 1].at, from: 'Fleet', messages }, null, 2));
+  return true;
+}
+let lastDrive = [], linkWatch = null, linkTimer = null;
+function watchLink() {
+  if (linkWatch) return;
+  try { fs.mkdirSync(LINK_STATUS, { recursive: true }); fs.mkdirSync(LINK_REPLIES, { recursive: true }); } catch { return; }
+  try {
+    linkWatch = fs.watch(LINK_STATUS, () => { clearTimeout(linkTimer); linkTimer = setTimeout(linkChanged, 120); });
+    linkWatch.on('error', () => { try { linkWatch.close(); } catch {} linkWatch = null; });
+  } catch { linkWatch = null; }
+}
+function linkChanged() {
+  projects = mergeDocs([...localDocs(), ...ghCache, ...lastDrive]);
+  recordHistory(); sendStatus(); mirrorSoon();
+}
+// newest report per id wins; a local post comes first, so it wins a tie with its own copy on GitHub
+function mergeDocs(list) {
+  const merged = {};
+  for (const d of list) if (!merged[d.id] || stamp(d) > stamp(merged[d.id])) {
+    const prev = merged[d.id];
+    merged[d.id] = { ...d, _file: d._file || (prev && prev._file), _drive: d._drive || (prev && prev._drive), _local: d._local || (prev && prev._local) };
+  } else { const m = merged[d.id]; m._file = m._file || d._file; m._drive = m._drive || d._drive; m._local = m._local || d._local; }
+  return Object.values(merged);
+}
+// Copy local posts up to the status repo, so the phone (and any other PC) sees them: at most one write per project
+// every 20 s, and only when what the phone would see has changed.
+const MIRROR_KEYS = ['updated', 'reply_seen', 'listening', 'next_check', 'waiting', 'done'];
+let mirrorTimer = null, mirrorBusy = false, mirrored = {};
+function mirrorSoon() { if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) return; clearTimeout(mirrorTimer); mirrorTimer = setTimeout(() => mirror().catch(() => {}), 20000); }
+async function mirror() {
+  if (mirrorBusy) return mirrorSoon(); mirrorBusy = true;
+  try {
+    for (const d of localDocs()) {
+      const gh = ghCache.find(x => x.id === d.id), sig = JSON.stringify(MIRROR_KEYS.map(k => d[k]));
+      if (mirrored[d.id] === sig || (gh && JSON.stringify(MIRROR_KEYS.map(k => gh[k])) === sig)) { mirrored[d.id] = sig; continue; }
+      if (gh && stamp(gh) > stamp(d)) continue;   // GitHub has a newer report (posted another way): never overwrite it with an older one
+      const body = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')));
+      const name = d.id + '.json', where = `repos/${settings.repo}/contents/status/${name}`;
+      try {
+        await api(where, { method: 'PUT', body: { message: `status: ${d.id} (from Fleet Link)`, content: core.toBase64(JSON.stringify(body, null, 2) + '\n'), branch: 'main', ...(shas[name] ? { sha: shas[name] } : {}) } });
+        mirrored[d.id] = sig;
+      } catch (e) { if (/ 409 | 422 /.test(String(e.message) + ' ')) delete shas[name]; }   // the file moved under us: the next poll reads its sha again
+    }
+  } finally { mirrorBusy = false; }
+}
+
 function driveDocs() {
   const dir = driveDir();
   if (!dir) return { dir: '', docs: [] };
@@ -281,6 +362,15 @@ async function githubDocs() {
   }
   shas = next;
   ghCache = docs;
+  // replies the phone saved on GitHub reach a Claude on Fleet Link too (one more cached listing per poll)
+  try {
+    const rl = (await api(`repos/${settings.repo}/contents/replies?ref=main`)).filter(f => /^[a-z0-9-]{1,60}\.json$/.test(f.name));
+    for (const f of rl) {
+      const id = f.name.slice(0, -5);
+      if (!hasLocal(id) || replyShas[f.name] === f.sha) continue;
+      try { mergeReplyLocal(id, JSON.parse(await api(`repos/${settings.repo}/contents/replies/${f.name}?ref=main`, { raw: true }))); replyShas[f.name] = f.sha; } catch {}
+    }
+  } catch {}
   return docs;
 }
 let ghCache = [];
@@ -300,14 +390,9 @@ async function pollOnce() {
       ? 'GitHub sign-in not found on this PC (GitHub CLI missing).' : /auth login|not logged/i.test(msg) ? 'Not signed in to GitHub on this PC.' : 'Cannot reach the status repo: ' + msg;
   }
   try { dr = driveDocs(); } catch (e) { drErr = 'Cannot read the Drive folder: ' + String(e.message || e); }
-  const merged = {};
-  for (const d of [...(gh || ghCache), ...dr.docs]) if (!merged[d.id] || stamp(d) > stamp(merged[d.id])) {
-    // keep the GitHub file name so "Remove from fleet" can still delete it there
-    const prev = merged[d.id];
-    merged[d.id] = { ...d, _file: d._file || (prev && prev._file), _drive: d._drive || (prev && prev._drive) };
-  } else if (merged[d.id]) { merged[d.id]._file = merged[d.id]._file || d._file; merged[d.id]._drive = merged[d.id]._drive || d._drive; }
-  projects = Object.values(merged);
-  const ok = !!gh || !!dr.dir;
+  lastDrive = dr.docs; watchLink();
+  projects = mergeDocs([...localDocs(), ...(gh || ghCache), ...dr.docs]);
+  const ok = !!gh || !!dr.dir || projects.some(p => p._local);
   feed = { ok, at: ok ? Date.now() : feed.at, error: ok ? '' : (ghErr || drErr || 'No status source found.'),
     warn: ok && !gh && ghErr && String(settings.repo || '').trim() ? ghErr : '',   // Drive only on purpose (no repo set) is not a problem
     sources: { github: gh ? 'ok' : ghErr, drive: dr.dir ? dr.dir : (drErr || 'Drive folder "Fleet status" not found on this PC') } };
@@ -317,6 +402,7 @@ async function pollOnce() {
   if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); checkForUpdate().catch(() => {}); }
   sendStatus();
   if (ok) autoCheckIn().catch(() => {});
+  mirrorSoon();
   if (ok) { try { maybeSummary(); } catch {} }
 }
 function restartPolling() {
@@ -645,6 +731,7 @@ ipcHandle('remove-project', async (_e, id) => {
   if (!p) return { ok: false, error: 'Not found.' };
   try {
     if (p._drive) { const dir = path.dirname(p._drive); for (const n of fs.readdirSync(dir)) { if (!/\.json$/i.test(n)) continue; try { const d = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); if (String(d.id || n.replace(/\s*\(\d+\)\s*\.json$/i, '').replace(/\.json$/i, '')) === id) fs.unlinkSync(path.join(dir, n)); } catch {} } }
+    if (p._local) { try { fs.unlinkSync(p._local); } catch {} }
     if (p._file && shas[p._file]) await api(`repos/${settings.repo}/contents/status/${encodeURIComponent(p._file)}`, { method: 'DELETE', body: { message: `status: remove ${p._file} (from Fleet status app)`, sha: shas[p._file] } });
     delete dismissed[id]; saveSettings(); await poll(); return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -725,12 +812,13 @@ async function checkIn(p, auto) {
   if (!/^[a-z0-9-]{1,60}$/.test(p.id)) return { ok: false, error: 'id' };
   const msg = { text: CHECK_TEXT, at: new Date().toISOString() };
   let saved = '', error = '';
+  if (hasLocal(p.id)) { try { saveReplyLocal(p, msg); saved = 'local'; } catch {} }
   try {
     if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) throw new Error('no status repo set');
-    await saveReplyGitHub(p, msg); saved = 'github';
+    await saveReplyGitHub(p, msg); saved = saved || 'github';
   } catch (e) {
     const dir = driveDir();
-    if (dir) { try { saveReplyDrive(dir, p, msg); saved = 'drive'; } catch {} }
+    if (dir && !saved) { try { saveReplyDrive(dir, p, msg); saved = 'drive'; } catch {} }
     if (!saved) error = String(e.message || e);
   }
   if (!saved) return { ok: false, error };
@@ -775,6 +863,8 @@ ipcHandle('send-reply', async (_e, id, text, how, choice) => {
   if (!text && !opt) return { ok: false, error: 'Type a message first.' };
   const msg = { text: opt ? core.choiceText(opt) + (text ? '. ' + text : '') : text, at: new Date().toISOString(), ...(opt ? { choice: opt.key } : {}) };
   const out = { ok: true, saved: '', handed: '', at: msg.at };
+  let local = false;
+  if (how !== 'paste' && hasLocal(p.id)) { try { saveReplyLocal(p, msg); local = true; } catch {} }
   if (how !== 'paste') {
     try {
       if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) throw new Error('no status repo set');
@@ -785,6 +875,7 @@ ipcHandle('send-reply', async (_e, id, text, how, choice) => {
       if (dir) { try { saveReplyDrive(dir, p, msg); out.saved = 'drive'; } catch {} }
       if (!out.saved) out.error = String(e.message || e);
     }
+    if (local) { out.saved = 'local'; delete out.error; }
   }
   const active = !isWaiting(p) && p.done !== true && Date.now() - (Date.parse(p.updated) || 0) < (Number(settings.staleMinutes) || 45) * 60000;
   if (how === 'paste' || !out.saved || (!active && !listening(p))) {

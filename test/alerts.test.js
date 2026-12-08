@@ -3,6 +3,7 @@
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), assert = require('assert');
 
 const ROOT = path.join(__dirname, '..');
+process.env.FLEET_LINK_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'fleet-link-test-'));
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-test-'));
 const opened = []; let protoApp = '';
 const waitOpen = async () => { for (let i = 0; i < 150 && !opened.length; i++) await new Promise(r => setTimeout(r, 100)); };
@@ -25,7 +26,7 @@ const electron = {
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') +
-  '\nmodule.exports = { maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
+  '\nmodule.exports = { mirror, mergeReplyLocal, LINK_STATUS, LINK_REPLIES, setApi: f => { api = f; }, ghCache: () => ghCache, maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
 const M = m.exports;
@@ -153,6 +154,25 @@ passed++;
     S.summaryOn = false; t += 864e5; assert.strictEqual(M.maybeSummary(t), null, 'off means off');
     S.summaryOn = true;
     passed++;
+  }
+  { // Fleet Link: a local post is copied up to the status repo for the phone, once per change; a phone reply comes down
+    const S = M.settings(), keepRepo = S.repo; S.repo = 'me/status';
+    const calls = []; M.setApi(async (where, o = {}) => { calls.push([o.method || 'GET', where, o.body]); return {}; });
+    fs.mkdirSync(M.LINK_STATUS, { recursive: true });
+    fs.writeFileSync(path.join(M.LINK_STATUS, 'bench.json'), JSON.stringify({ id: 'bench', name: 'Bench', step: 'Cutting', updated: new Date(Date.now()).toISOString() }));
+    await M.mirror();
+    const put = calls.find(c => c[0] === 'PUT');
+    assert.ok(put && put[1] === 'repos/me/status/contents/status/bench.json' && JSON.parse(Buffer.from(put[2].content, 'base64').toString()).step === 'Cutting' && !/_local|_source/.test(Buffer.from(put[2].content, 'base64').toString()), 'a local post is copied to the repo, without Fleet\'s own fields');
+    calls.length = 0; await M.mirror();
+    assert.strictEqual(calls.filter(c => c[0] === 'PUT').length, 0, 'nothing changed: nothing written');
+    fs.writeFileSync(path.join(M.LINK_STATUS, 'bench.json'), JSON.stringify({ id: 'bench', name: 'Bench', step: 'Gluing', updated: new Date(Date.now() + 1000).toISOString() }));
+    calls.length = 0; await M.mirror();
+    assert.strictEqual(calls.filter(c => c[0] === 'PUT').length, 1, 'a new report is copied again');
+    const at = new Date().toISOString();
+    assert.ok(M.mergeReplyLocal('bench', { messages: [{ text: 'From the phone', at }] }), 'a phone reply is merged into the local reply file');
+    assert.ok(!M.mergeReplyLocal('bench', { messages: [{ text: 'From the phone', at }] }), 'and only once');
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(M.LINK_REPLIES, 'bench.json'), 'utf8')).messages.length, 1, 'one message on file');
+    S.repo = keepRepo; passed++;
   }
   const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'win32' });
   const chat = 'https://claude.ai/code/session_abc';

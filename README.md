@@ -42,6 +42,15 @@ No need to go back into the chat.
 
 Fleet is an independent fan-made project. It is not made by or affiliated with Anthropic or any film or TV studio.
 
+## Fleet Link (the fastest way in)
+
+`link/` is a small local connector (a Claude plugin, like any other MCP server on your PC). With it a Claude session
+posts its status in one tool call (`fleet_post`) into a folder Fleet watches (`%LOCALAPPDATA%\FleetLink`), so it shows on
+the bridge at once, with no git, no Drive and no waiting for the next poll. `fleet_replies` hands over your notes, and
+`fleet_wait` returns the moment you answer a question or tap a choice. Fleet copies local posts up to the status repo
+for the phone, and brings phone replies down. Sessions that cannot reach the PC keep posting through GitHub or Drive.
+Install: zip the `link` folder and upload it as a plugin in Claude. It needs Node.js on the PC.
+
 ## Install
 
 Download `Fleet bridge status Setup <version>.exe` from the [latest release](../../releases/latest) and run it.
@@ -158,6 +167,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.11.0**: Fleet Link: Claude sessions on this PC post through a local connector and show at once; fleet_wait hands them your tap the moment you make it. Fleet copies them to GitHub for the phone.
 - **2.10.0**: Pins, Today, search and a daily summary. Not answering and unread-notes flags. List view keeps its buttons inside the row.
 - **2.9.5**: Check now (look for new reports and a new Fleet) is at the top of Options.
 - **2.9.4**: Radar contacts work like a real radar: each helper lights up as the sweep crosses it, then fades until the next pass.
