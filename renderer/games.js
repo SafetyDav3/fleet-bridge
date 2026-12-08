@@ -1849,7 +1849,7 @@ const G_VEH = {
   sedan: { len: 44, wid: 22, max: 320, acc: 260, turn: 2.7, hp: 100, colors: ['#c0392b', '#2f6fb4', '#e8ecf0', '#2b2b33', '#8a8f98', '#27ae60', '#d35400'] },
   pickup: { len: 50, wid: 24, max: 300, acc: 240, turn: 2.5, hp: 120, colors: ['#7a3b2e', '#1f4a7a', '#55606e', '#e8ecf0'] },
   gfd: { len: 78, wid: 30, max: 250, acc: 170, turn: 1.9, hp: 200, colors: ['#e8ecf0'] },
-  sheriff: { len: 46, wid: 22, max: 360, acc: 330, turn: 2.9, hp: 140, colors: ['#e9e2c9'] },
+  sheriff: { len: 46, wid: 22, max: 265, acc: 200, turn: 2.4, hp: 140, colors: ['#e9e2c9'] },
   plow: { len: 62, wid: 30, max: 190, acc: 150, turn: 1.8, hp: 220, colors: ['#e67e22'] },
   semi: { len: 112, wid: 30, max: 230, acc: 130, turn: 1.5, hp: 260, colors: ['#2f5d8a', '#7a3b2e', '#e8ecf0'] },
   forklift: { len: 32, wid: 20, max: 110, acc: 200, turn: 3.4, hp: 80, colors: ['#e6b800'] },
@@ -1857,9 +1857,10 @@ const G_VEH = {
 };
 const G_MISSIONS = [
   { who: 'Codey', name: 'Joyride', pay: 500, steps: [
-    { say: [['Codey', 'Somebody took the company truck for a joyride. It is tearing around the city.'], ['Codey', 'Get it back. Ram it till they give up. Try not to dent it too much.']] },
-    { spawnJoy: true, text: 'Find the GFD truck in the city' },
-    { ram: true, text: 'Ram the truck till the joyrider gives up' },
+    { say: [['Codey', 'Somebody took the company truck for a joyride. It is tearing around town.'], ['Codey', 'Take my pickup, it is by the gate. Bump the truck three times and they will give up.'], ['Codey', 'Or get it stopped, hop out, and pull them out of the cab. Space does both.']] },
+    { getin: 'any', spawnCodey: true, text: "Get in Codey's pickup by the gate (or any car)" },
+    { spawnJoy: true, text: 'Find the GFD truck in town' },
+    { ram: true, text: 'Bump the GFD truck 3 times, or stop it and pull them out (Space)' },
     { getin: 'gfd', text: 'Get in the GFD truck' },
     { goto: 'shop', need: 'gfd', text: 'Bring the truck back to the shop' },
     { say: [['Codey', 'There she is. A little dented. Like all of us.']] } ] },
@@ -1901,14 +1902,14 @@ const G_MISSIONS = [
   { who: 'Codey', name: 'The Big One', pay: 5000, steps: [
     { say: [['Codey', 'The big job: twelve tables for the holiday party at the Stadium. Tonight.'], ['Dave', 'Small problem. I forgot to renew the truck registration. The sheriff thinks it is stolen.'], ['Codey', 'Just get it there.']] },
     { getin: 'gfd', text: 'Get in the GFD truck', truck: true },
-    { wanted: 3, text: 'The sheriff is on you' },
+    { wanted: 2, text: 'The sheriff is on you. Mason can respray the truck for $50' },
     { goto: 'stadium', need: 'gfd', text: 'Deliver to the Stadium', cargo: 'Tables' },
     { say: [['Codey', 'Every table, on time, at the Stadium. Gerarden Fabrication, everybody.'], ['Dave', 'And I renewed the registration. Just now. On my phone.']], finish: true } ] },
 ];
 function gfd() {
   const g = { id: 'gfd', title: 'GFD', howto: 'Open world around the shop. Missions from the crew. The sheriff is watching.', score: 0, ready: true,
-    tips: ['On foot: arrows walk, Space gets in a car or talks. Driving: Up gas, Down brake, Space gets out.', 'Mission markers glow at the shop. Mason\'s booth at the shop resprays your car and clears your stars.'],
-    controls: [[['↑', '↓', '←', '→'], 'walk / drive'], [['Space'], 'get in or out, talk'], [['N'], 'new game (title)'], [['P'], 'pause'], [['Esc'], 'close']] };
+    tips: ['On foot: arrows walk, Space gets in a car or talks, F punches. Driving: Up gas, Down brake, F honks, Space gets out.', 'Mission markers glow at the shop. Mason\'s booth at the shop resprays your car and clears your stars.'],
+    controls: [[['↑', '↓', '←', '→'], 'walk / drive'], [['Space'], 'get in or out, talk'], [['F'], 'punch / horn'], [['R'], 'retry a mission'], [['N'], 'new game (title)'], [['P'], 'pause'], [['Esc'], 'close']] };
   const Wd = gfdWorld(), T = Wd.T, S = Wd.S, PL = Wd.place;
   PL.cp1 = [100, 60]; PL.cp2 = [140, 46]; PL.rivalIn = [PL.rival[0], PL.rival[1] - 2];
   const SAVE = 'fleet-gfd', load = () => { try { return JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch { return null; } }, save = v => { try { v ? localStorage.setItem(SAVE, JSON.stringify(v)) : localStorage.removeItem(SAVE); } catch {} };
@@ -1925,7 +1926,7 @@ function gfd() {
   const mkCar = (type, x, y, a, o = {}) => { const V = G_VEH[type]; const c = { id: ++vid, type, x, y, a, vx: 0, vy: 0, v: 0, hp: V.hp, color: o.color || pick(V.colors), driver: o.driver || 'none', steer: 0, ...o }; g.cars.push(c); return c; };
   const shopTruck = () => { let t = g.cars.find(c => c.tag === 'gfd'); if (!t || t.hp <= 0) { if (t) g.cars = g.cars.filter(c => c !== t); t = mkCar('gfd', 63 * GT, 48.5 * GT, Math.PI, { tag: 'gfd', color: '#e8ecf0' }); } return t; };
   const reset = () => {
-    g.cars = []; g.peds = []; g.stars = 0; g.seen = 0; g.mis = null; g.dlg = null; g.busted = 0; g.ko = 0; g.fx = []; g.sirenT = 0;
+    g.cars = []; g.peds = []; g.drops = []; g.retryI = null; g.stars = 0; g.seen = 0; g.mis = null; g.dlg = null; g.busted = 0; g.ko = 0; g.fx = []; g.sirenT = 0;
     g.p = { x: 60 * GT, y: 50 * GT, dir: 'up', moving: false, run: 0, hp: 100, inv: 0, car: null };
     mkCar('forklift', 66 * GT, 46 * GT, Math.PI / 2, { tag: 'fork' }); mkCar('tractor', 31 * GT, 67 * GT, 0, {}); mkCar('plow', 21 * GT, 40 * GT, Math.PI / 2);
     if (g.m > 0) shopTruck();
@@ -1965,6 +1966,7 @@ function gfd() {
     c.blockBy = block && block.id ? block.id : 0; c.waitT = block ? (c.waitT || 0) + dt : 0;
     if (c.waitT > 4) { block = null; if (!c.honk) { c.honk = 1; sfx('blip'); } }   // nobody waits forever
     c.v += ((block ? 0 : c.want) - c.v) * Math.min(1, dt * (block ? 5 : 1.2)); c.braking = !!block && c.v > 20;
+    if (c.stunT > 0) { c.stunT -= dt; c.v *= Math.pow(.01, dt); c.braking = true; }
     const s0 = c.s; c.s += c.dir * c.v * dt;
     // turn at crossings now and then, and always before the road runs out
     for (const o of Wd.roads) { if (o === r || o.h === r.h) continue; const at = o.c * GT; if ((s0 - at) * (c.s - at) > 0) continue; const along = r.c; if (along < o.a0 + 1 || along > o.a1 - 1) continue;
@@ -1984,10 +1986,11 @@ function gfd() {
   // ---- free cars: the player, the sheriff, wrecks ----
   const corners = c => { const V = G_VEH[c.type], ca = Math.cos(c.a), sa = Math.sin(c.a), l = V.len / 2 - 2, w = V.wid / 2 - 2; return [[l, w], [l, -w], [-l, w], [-l, -w], [l, 0], [-l, 0]].map(([a, b]) => [c.x + ca * a - sa * b, c.y + sa * a + ca * b]); };
   const hitsWall = c => corners(c).some(([x, y]) => solidAt(x, y));
+  const me0 = () => g.p.car || g.p;
   const near = (c, r) => { const m = g.p.car || g.p; return Math.abs(c.x - m.x) < r && Math.abs(c.y - m.y) < r; };
-  const crash = (c, speed) => { if (speed < 40) return; c.hp -= speed * .06 * (c.type === 'gfd' ? .7 : 1); if (!near(c, 700)) return;
+  const crash = (c, speed) => { if (speed < 40) return; if (c.driver === 'cop' && speed > 70) { c.stun = 1.6; c.rev = 0; } if (c.joy && speed > 40) { c.stunT = 1.6; } c.hp -= speed * .06 * (c.type === 'gfd' ? .7 : 1); if (!near(c, 700)) return;
     if (c === g.p.car || near(c, 260)) g.shake = Math.min(12, speed / 40); sfx(speed > 200 ? 'boom' : 'thud'); fx(c.x, c.y, '#ccd', 6 + speed / 30);
-    if (c === g.p.car && g.mis && g.mis.cargo != null) { g.mis.cargo = Math.max(0, g.mis.cargo - speed * .08); float(g, c.x, c.y - 30, g.mis.cargoName + ' -' + Math.round(speed * .08) + '%', P.rd, 14); } };
+    if (c === g.p.car && g.mis && g.mis.cargo != null) { if (speed < 70) return; g.mis.cargo = Math.max(0, g.mis.cargo - speed * .05); float(g, c.x, c.y - 30, g.mis.cargoName + ' -' + Math.round(speed * .05) + '%', P.rd, 14); } };
   // Driving: speed builds along the nose; what goes sideways is what the tyres have to scrub off. Grip decides how fast:
   // on the road almost at once, on snow slower, on the frozen river hardly at all, so the car slides.
   const physics = (c, dt, gas, brake, steer) => {
@@ -2018,6 +2021,7 @@ function gfd() {
   const stepCop = (c, dt) => {
     const tgt = g.p.car || g.p, dx = tgt.x - c.x, dy = tgt.y - c.y, d = Math.hypot(dx, dy), want = Math.atan2(dy, dx);
     let da = want - c.a; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+    if (c.stun > 0) { c.stun -= dt; physics(c, dt, false, true, 0); return; }
     c.stuck = Math.abs(c.v) < 25 ? (c.stuck || 0) + dt : 0; if (c.stuck > 1.2) { c.rev = .8; c.stuck = 0; }
     if (c.rev > 0) { c.rev -= dt; physics(c, dt, false, true, -Math.sign(da)); return; }
     physics(c, dt, d > 60 || Math.abs(da) > .5, d < 60 && Math.abs(c.v) > 120, Math.max(-1, Math.min(1, da * 2)));
@@ -2032,8 +2036,8 @@ function gfd() {
         const ma = Va.len, mb = Vb.len; a.x -= nx * push * mb / (ma + mb) * 2; a.y -= ny * push * mb / (ma + mb) * 2; b.x += nx * push * ma / (ma + mb) * 2; b.y += ny * push * ma / (ma + mb) * 2;
         if (rel > 0) { const j = rel * 1.3; a.vx -= nx * j * mb / (ma + mb); a.vy -= ny * j * mb / (ma + mb); b.vx += nx * j * ma / (ma + mb); b.vy += ny * j * ma / (ma + mb); crash(a, rel); crash(b, rel);
           for (const c of [a, b]) if (c.driver === 'ai' && !c.joy) { c.driver = 'none'; c.honk = 1; }
-          const mine = a === g.p.car || b === g.p.car, other = a === g.p.car ? b : a;
-          if (mine && rel > 80) { if (other.type === 'sheriff') addStar(1, 'Rammed a deputy'); else if (copNear(520)) addStar(1, 'The sheriff saw that'); if (other.joy) { other.joyHits = (other.joyHits || 0) + 1; float(g, other.x, other.y - 40, 'HIT ' + other.joyHits + '/4', P.or, 16); } } }
+          const mine = a === g.p.car || b === g.p.car, other = a === g.p.car ? b : a, mc = mine ? g.p.car : null, push = mc ? ((other.x - mc.x) * mc.vx + (other.y - mc.y) * mc.vy) / Math.max(1, Math.hypot(other.x - mc.x, other.y - mc.y)) : 0;
+          if (mine && (rel > 80 || (other.joy && rel > 35))) { if (other.type === 'sheriff') { if (push > 80) addStar(1, 'Rammed a deputy'); } else if (copNear(400) && !other.joy) addStar(1, 'The sheriff saw that'); if (other.joy && g.played - (other.lastHit || -9) > .6) { other.lastHit = g.played; other.joyHits = (other.joyHits || 0) + 1; other.stunT = 1.8; other.want = Math.max(110, (other.want || 150) * .85); float(g, other.x, other.y - 40, other.joyHits >= 3 ? 'THEY GIVE UP!' : 'HIT ' + other.joyHits + '/3', P.or, 18); } } }
         return;
       }
     }
@@ -2042,9 +2046,10 @@ function gfd() {
   const copNear = r => g.cars.some(c => c.type === 'sheriff' && Math.hypot(c.x - (g.p.car || g.p).x, c.y - (g.p.car || g.p).y) < r);
   const addStar = (n, why) => { const s0 = g.stars; g.stars = Math.min(5, g.stars + n); if (g.stars > s0) { sfx('siren'); float(g, (g.p.car || g.p).x, (g.p.car || g.p).y - 60, '★'.repeat(g.stars) + (why ? '  ' + why : ''), '#ffd23f', 16); } g.seen = 0; };
   const spawnCops = () => {
-    const want = Math.min(8, g.stars * 2), have = g.cars.filter(c => c.type === 'sheriff').length; if (have >= want) return;
+    const want = Math.min(5, g.stars), have = g.cars.filter(c => c.type === 'sheriff').length; if (have >= want) return;
     const p = g.p.car || g.p;
-    for (let tries = 0; tries < 30; tries++) { const r = pick(Wd.roads), s = (r.a0 + 2 + Math.random() * (r.a1 - r.a0 - 4)) * GT, x = r.h ? s : r.c * GT, y = r.h ? r.c * GT : s, d = Math.hypot(x - p.x, y - p.y); if (d < 650 || d > 1100) continue;
+    for (let tries = 0; tries < 30; tries++) { const r = pick(Wd.roads), s = (r.a0 + 2 + Math.random() * (r.a1 - r.a0 - 4)) * GT, x = r.h ? s : r.c * GT, y = r.h ? r.c * GT : s, d = Math.hypot(x - p.x, y - p.y); if (d < 850 || d > 1300) continue;
+      const pc = g.p.car, pv = pc ? Math.hypot(pc.vx, pc.vy) : 0, hx = pc ? (pv > 60 ? pc.vx / pv : Math.cos(pc.a)) : 0, hy = pc ? (pv > 60 ? pc.vy / pv : Math.sin(pc.a)) : 0; if (pc && ((x - p.x) * hx + (y - p.y) * hy) / d > -.3) continue;   // they come from behind you, not out of nowhere in front
       const c = mkCar('sheriff', x, y, Math.atan2(p.y - y, p.x - x), { driver: 'cop' }); if (hitsWall(c)) { g.cars.pop(); continue; } return; }
   };
   // ---- people on the sidewalks ----
@@ -2076,31 +2081,51 @@ function gfd() {
     if (st.cargo && ms.cargo == null) { ms.cargo = 100; ms.cargoName = st.cargo; }
     if (st.truck) { const t = shopTruck(); if (!g.p.car && Math.hypot(t.x - g.p.x, t.y - g.p.y) > 900) { t.x = 63 * GT; t.y = 48.5 * GT; t.a = Math.PI; t.vx = t.vy = 0; } }
     if (st.say) { talkTo(st.say, () => { if (st.finish) finishGame(); else nextStep(); }); return; }
-    if (st.spawnJoy) { const old = g.cars.find(c => c.tag === 'gfd'); if (old && old !== g.p.car) g.cars = g.cars.filter(c => c !== old); const r = Wd.roads.find(r => !r.h && r.c === 118); const c = mkCar('gfd', 0, 0, 0, { tag: 'gfd', driver: 'ai', joy: true, color: '#e8ecf0' }); placeAI(c, r, 1, 30 * GT); c.want = 235; c.v = 150; nextStep(); return; }
+    if (st.spawnJoy) { const old = g.cars.find(c => c.tag === 'gfd'); if (old && old !== g.p.car) g.cars = g.cars.filter(c => c !== old); const r = Wd.roads.find(r => !r.h && r.c === 106); const c = mkCar('gfd', 0, 0, 0, { tag: 'gfd', driver: 'ai', joy: true, color: '#e8ecf0' }); placeAI(c, r, 1, 36 * GT, true); c.want = 150; c.v = 100; nextStep(); return; }
+    if (st.spawnCodey) { let k = g.cars.find(c => c.tag === 'codey'); if (!k || k.hp <= 0) { if (k) g.cars = g.cars.filter(c => c !== k); k = mkCar('pickup', 56 * GT, 50.5 * GT, Math.PI, { tag: 'codey', color: '#1f4a7a' }); } }
     if (st.wanted) { g.stars = Math.max(g.stars, st.wanted); sfx('siren'); g.seen = 0; nextStep(); return; }
   };
-  const startMission = i => { g.mis = { i, k: -1, timer: null, cargo: null, cargoName: '' }; if (i === G_MISSIONS.length - 1 && darkOf(g.tod) < .8) g.tod = 19; sfx('power'); nextStep(); };
-  const failMission = why => { if (!g.mis) return; g.mis = null; sfx('lose'); g.passed = { t: 3, s: 'MISSION FAILED', sub: why, bad: true }; const t = g.cars.find(c => c.tag === 'gfd'); if (t && t.joy) { t.joy = false; t.driver = 'none'; } };
+  const startMission = (i, skipTalk) => { g.retryI = null; g.msgT = 0; g.mis = { i, k: -1, timer: null, cargo: null, cargoName: '' }; if (skipTalk) { const st2 = G_MISSIONS[i].steps; let k = 0; while (st2[k] && st2[k].say) k++; g.mis.k = k - 1; } if (i === G_MISSIONS.length - 1 && darkOf(g.tod) < .8) g.tod = 19; sfx('power'); nextStep(); };
+  const failMission = why => { if (!g.mis) return; g.retryI = g.mis.i; g.mis = null; sfx('lose'); g.passed = { t: 3.5, s: 'MISSION FAILED', sub: why + '  ·  R to try again', bad: true }; const t = g.cars.find(c => c.tag === 'gfd'); if (t && t.joy) { t.joy = false; t.driver = 'none'; } };
   const targetOf = () => { const st = cur(); if (!st) return g.mis || g.m >= G_MISSIONS.length ? null : { ...giverPos(G_MISSIONS[g.m].who), giver: true };
-    if (st.goto) return P2(st.goto); if (st.wait) return P2(G_MISSIONS[g.mis.i].steps[g.mis.k - 1].goto); const t = g.cars.find(c => c.tag === 'gfd'); if ((st.ram || st.getin || st.spawnJoy) && t) return t; if (st.lose) return P2('booth'); return null; };
+    if (st.goto) return P2(st.goto); if (st.wait) return P2(G_MISSIONS[g.mis.i].steps[g.mis.k - 1].goto); const t = g.cars.find(c => c.tag === (st.getin && st.getin !== 'any' ? st.getin : st.getin === 'any' ? 'codey' : 'gfd')); if ((st.ram || st.getin || st.spawnJoy) && t) return t; if (st.lose) return P2('booth'); return null; };
   const checkMission = dt => {
     const ms = g.mis, st = cur(); if (!ms || !st || g.dlg) return;
     if (ms.timer != null) { ms.timer -= dt; if (ms.timer <= 0) return failMission(ms.cargoName === 'Coffee' ? 'The coffee went cold.' : 'Out of time.'); }
     if (ms.cargo != null && ms.cargo <= 0) return failMission('The ' + ms.cargoName.toLowerCase() + ' did not make it.');
-    const truck = g.cars.find(c => c.tag === 'gfd'); if (truck && truck.hp <= 0 && (st.getin || st.need === 'gfd')) return failMission('The truck is wrecked.');
+    const truck = g.cars.find(c => c.tag === 'gfd'); if (truck && truck.hp <= 0 && (st.getin === 'gfd' || st.need === 'gfd' || st.ram)) return failMission('The truck is wrecked.');
     const me = g.p.car || g.p;
     if (st.goto) { const t = P2(st.goto), ok = st.need === 'gfd' ? g.p.car && g.p.car.tag === 'gfd' : st.need === 'foot' ? !g.p.car : true; if (ok && Math.hypot(me.x - t.x, me.y - t.y) < (st.r || 80)) { sfx('coin'); nextStep(); } }
     else if (st.wait) { const t = targetOf(); if (Math.hypot(me.x - t.x, me.y - t.y) < 110 && Math.abs((g.p.car || {}).v || 0) < 25) { ms.waitT += dt; if (ms.waitT >= st.wait) { sfx('cash'); nextStep(); } } }
-    else if (st.ram) { const t = g.cars.find(c => c.tag === 'gfd'); if (t && (t.joyHits || 0) >= 4) { t.joy = false; t.driver = 'none'; t.vx *= .2; t.vy *= .2; g.peds.push({ x: t.x + 30, y: t.y + 30, dx: 1, dy: 1, t: 3, run: 6, down: 0, shirt: '#8e44ad', cap: '#333', hair: '#222', dir: 'right' }); say(g, 'The joyrider bails and runs!', 1.6); nextStep(); } }
-    else if (st.getin) { if (g.p.car && g.p.car.tag === st.getin) nextStep(); }
+    else if (st.ram) { const t = g.cars.find(c => c.tag === 'gfd'); if (t && (t.joyHits || 0) >= 3) { t.joy = false; t.driver = 'none'; t.vx *= .2; t.vy *= .2; g.peds.push({ x: t.x + 30, y: t.y + 30, dx: 1, dy: 1, t: 3, run: 6, down: 0, shirt: '#8e44ad', cap: '#333', hair: '#222', dir: 'right' }); say(g, 'The joyrider bails and runs!', 1.6); nextStep(); } }
+    else if (st.getin) { if (g.p.car && (st.getin === 'any' || g.p.car.tag === st.getin)) nextStep(); }
     else if (st.lose) { if (g.stars === 0) { sfx('power'); nextStep(); } }
+  };
+  // R after a failed mission: back to the shop yard and straight into it again, no speeches
+  const retry = () => { const i = g.retryI; if (i == null || g.mis || g.busted > 0 || g.credits) return;
+    g.stars = 0; g.cars = g.cars.filter(c => c.type !== 'sheriff' && !(c.tag === 'gfd' && (c.joy || i === 0)));
+    if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } g.p.x = 60 * GT; g.p.y = 50 * GT; g.p.hp = 100; g.p.down = 0;
+    if (i > 0) { const t = shopTruck(); t.x = 63 * GT; t.y = 48.5 * GT; t.a = Math.PI; t.vx = t.vy = 0; t.hp = G_VEH.gfd.hp; t.driver = 'none'; }
+    startMission(i, true); say(g, 'Again: ' + G_MISSIONS[i].name, 1.6); };
+  // F: a punch on foot (people drop a little cash), the horn in a car
+  const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const attack = () => {
+    if (g.p.car) { sfx('bumper'); float(g, g.p.x, g.p.y - 44, 'HONK', P.or, 14); for (const pd of g.peds) if (Math.hypot(pd.x - g.p.x, pd.y - g.p.y) < 170 && !(pd.down > 0)) { pd.run = 1.5; pd.dx = Math.sign(pd.x - g.p.x) || 1; pd.dy = 0; } return; }
+    const p = g.p; if (p.punch > 0 || p.down > 0) return; p.punch = .22; sfx('flap');
+    const [dx, dy] = DIRV[p.dir] || [0, 1], hx = p.x + dx * 24, hy = p.y + dy * 18;
+    const hit = g.peds.find(pd => !(pd.down > 0) && Math.hypot(pd.x - hx, pd.y - hy) < 30);
+    if (hit) { hit.down = 2.2; hit.run = 4; hit.dx = dx || pick([-1, 1]); hit.dy = dy; sfx('hit'); g.shake = 4; float(g, hit.x, hit.y - 44, pick(['POW!', 'BAM!', 'WHAM!', 'OOF!']), '#ffd23f', 20); fx(hit.x, hit.y - 20, '#ffd23f', 6);
+      if (Math.random() < .75) g.drops.push({ x: hit.x + (dx || 1) * 26 + rnd(-6, 6), y: hit.y + dy * 20 + 6, v: 5 * (1 + Math.floor(Math.random() * 4)), t: 25 });
+      if (copNear(380)) addStar(1, 'Right in front of a deputy'); return; }
+    const c = g.cars.find(c => Math.hypot(c.x - hx, c.y - hy) < G_VEH[c.type].wid / 2 + 14);
+    if (c) { sfx('thud'); float(g, hx, hy - 30, 'CLANG', '#ccd', 14); if (c.type === 'sheriff' && c.driver === 'cop') addStar(1, 'Punched a sheriff car'); }
   };
   const finishGame = () => { g.cash += G_MISSIONS[G_MISSIONS.length - 1].pay; g.m = G_MISSIONS.length; g.mis = null; rescore(); g.score += 5000; save({ done: true, score: g.score, savedAt: Date.now() }); g.credits = { t: 0 }; sfx('win'); };
   const endCredits = () => { g.credits = null; end(g, 'DELIVERED'); };
   // ---- getting in and out, talking ----
   const nearestCar = () => { let best = null, bd = 1e9; for (const c of g.cars) { const d = Math.hypot(c.x - g.p.x, c.y - g.p.y); if (d < G_VEH[c.type].len / 2 + 26 && d < bd) { bd = d; best = c; } } return best; };
   const nearestGiver = () => { for (const n of Object.keys(GIVERS)) { const q = giverPos(n); if (Math.hypot(q.x - g.p.x, q.y - g.p.y) < 40) return n; } return null; };
-  const CHAT = { Dave: ['I built an app for this. It is called GFD. You are in it.', 'Drive safe. Or at least drive.'], Codey: ['Every job leaves here right, or it does not leave.'], Kyle: ['If you need steel, tell me before you need it.'], Tone: ['Good morning! Clean shop, safe shop.'], Josh: ['The truck is warmed up. Mostly.'], Dennis: ['The cut list says what it says.'], Sticks: ['Glasses down, hood down, then strike the arc.'], Mason: ['Bring it in the booth. Stars off, fresh coat, a hundred bucks.'] };
+  const CHAT = { Dave: ['I built an app for this. It is called GFD. You are in it.', 'Drive safe. Or at least drive.'], Codey: ['Every job leaves here right, or it does not leave.'], Kyle: ['If you need steel, tell me before you need it.'], Tone: ['Good morning! Clean shop, safe shop.'], Josh: ['The truck is warmed up. Mostly.'], Dennis: ['The cut list says what it says.'], Sticks: ['Glasses down, hood down, then strike the arc.'], Mason: ['Bring it in the booth. Stars off, fresh coat, fifty bucks.'] };
   const action = () => {
     if (g.p.car) { const c = g.p.car; if (Math.abs(c.v) > 80) { say(g, 'Slow down to get out.', 1); return; } const ca = Math.cos(c.a), sa = Math.sin(c.a), wd = G_VEH[c.type].wid / 2 + 16;
       for (const sg of [-1, 1]) { const x = c.x + sa * wd * sg, y = c.y - ca * wd * sg; if (!solidAt(x, y)) { g.p.x = x; g.p.y = y; break; } } g.p.car = null; c.driver = 'none'; sfx('thud'); return; }
@@ -2109,8 +2134,8 @@ function gfd() {
     const c = nearestCar(); if (!c) return;
     if (c.hp <= 0) { say(g, 'That one is not going anywhere.', 1.2); return; }
     if (c.driver === 'ai' || c.driver === 'cop') { g.peds.push({ x: c.x + 20, y: c.y + 20, dx: 1, dy: 0, t: 2, run: 4, down: 0, shirt: c.driver === 'cop' ? '#6b5a2e' : '#2c3e50', cap: c.driver === 'cop' ? '#6b5a2e' : null, hair: '#3b2a1c', dir: 'right' });
-      if (c.joy) { say(g, 'Ram it first. The joyrider has the doors locked.', 1.4); g.peds.pop(); return; }
-      if (c.driver === 'cop') addStar(2, 'Took a sheriff car'); else if (copNear(520) || Math.random() < .25) addStar(1, 'Car theft'); say(g, pick(['"Hey! That is my car!"', '"I just got that washed!"', '"Not again."']), 1.4); }
+      if (c.joy) { if (Math.abs(c.v) < 70) { c.joyHits = 3; sfx('hit'); float(g, c.x, c.y - 40, 'OUT YOU GET!', P.or, 18); } else say(g, 'Too fast. Ram it to stop it, then pull them out.', 1.6); g.peds.pop(); return; }
+      if (c.driver === 'cop') addStar(2, 'Took a sheriff car'); else if (copNear(450)) addStar(1, 'Car theft'); say(g, pick(['"Hey! That is my car!"', '"I just got that washed!"', '"Not again."']), 1.4); }
     c.driver = 'player'; c.joy = false; g.p.car = c; sfx('jump');
   };
   g.key = (k, down) => {
@@ -2121,6 +2146,8 @@ function gfd() {
     if (g.dlg) { if (k === 'action') { const d = g.dlg, line = d.lines[d.i][1]; if (d.chars < line.length) d.chars = line.length; else if (++d.i >= d.lines.length) { g.dlg = null; if (d.after) d.after(); } else { d.chars = 0; sfx('blip'); } } return; }
     if (g.busted > 0) return;
     if (k === 'action') action();
+    if (k === 'attack') attack();
+    if (k === 'retry') retry();
   };
   // ---- the frame ----
   g.update = dt => {
@@ -2143,15 +2170,17 @@ function gfd() {
     // cars and people on foot
     for (const c of g.cars) { const sp = Math.hypot(c.vx, c.vy), V = G_VEH[c.type];
       if (!p.car && sp > 60 && !(p.down > 0) && Math.hypot(c.x - p.x, c.y - p.y) < V.wid / 2 + 12) { p.down = 1.2; p.hp -= sp * .08; g.shake = 8; sfx('hit'); float(g, p.x, p.y - 40, 'OOF', P.rd, 18); if (p.hp <= 0) { g.busted = 2.5; g.bustKind = 'ko'; } }
-      if (c === p.car && sp > 60) for (const pd of g.peds) if (!(pd.down > 0) && Math.hypot(c.x - pd.x, c.y - pd.y) < V.wid / 2 + 10) { pd.down = 3; sfx('hit'); float(g, pd.x, pd.y - 30, pick(['OOF!', 'HEY!', 'MY BACK!']), P.or, 14); if (copNear(600) || Math.random() < .35) addStar(1, 'Knocked somebody over'); } }
+      if (c === p.car && sp > 60) for (const pd of g.peds) if (!(pd.down > 0) && Math.hypot(c.x - pd.x, c.y - pd.y) < V.wid / 2 + 10) { pd.down = 3; sfx('hit'); float(g, pd.x, pd.y - 30, pick(['OOF!', 'HEY!', 'MY BACK!']), P.or, 14); if (copNear(450)) addStar(1, 'Knocked somebody over'); } }
     for (const pd of g.peds) stepPed(pd, dt);
+    if (p.punch > 0) p.punch -= dt;
+    for (const d of g.drops) { d.t -= dt; if (d.t > 0 && Math.abs(d.x - me0().x) < 22 && Math.abs(d.y - me0().y) < 24) { d.t = 0; g.cash += d.v; rescore(); sfx('coin'); float(g, d.x, d.y - 24, '+$' + d.v, P.gn, 16); } } g.drops = g.drops.filter(d => d.t > 0);
     // the sheriff closes in
     const me = p.car || p, copsTouch = g.cars.some(c => c.type === 'sheriff' && c.driver === 'cop' && Math.hypot(c.x - me.x, c.y - me.y) < (p.car ? 70 : 34));
-    if (g.stars > 0 && copsTouch && (!p.car || Math.abs(p.car.v) < 30)) { g.bustT = (g.bustT || 0) + dt; if (g.bustT > (p.car ? 2.2 : .6)) { g.busted = 2.5; g.bustKind = 'bust'; sfx('lose'); g.bustT = 0; } } else g.bustT = 0;
-    if (g.stars > 0) { g.seen = copNear(560) ? 0 : g.seen + dt; if (g.seen > 7 + g.stars * 2) { g.stars--; g.seen = 0; float(g, me.x, me.y - 60, g.stars ? '★'.repeat(g.stars) : 'LOST THEM', P.gn, 16); } if ((g.sirenT -= dt) <= 0 && copNear(700)) { g.sirenT = 3; sfx('siren'); } spawnCops(); }
+    if (g.stars > 0 && copsTouch && (!p.car || Math.abs(p.car.v) < 20)) { g.bustT = (g.bustT || 0) + dt; if (g.bustT > (p.car ? 3 : 1.5)) { g.busted = 2.5; g.bustKind = 'bust'; sfx('lose'); g.bustT = 0; } } else g.bustT = 0;
+    if (g.stars > 0) { g.seen = copNear(420) ? 0 : g.seen + dt; if (g.seen > 4 + g.stars * 1.5) { g.stars--; g.seen = 0; float(g, me.x, me.y - 60, g.stars ? '★'.repeat(g.stars) : 'LOST THEM', P.gn, 16); } if ((g.sirenT -= dt) <= 0 && copNear(700)) { g.sirenT = 3; sfx('siren'); } spawnCops(); }
     else for (const c of g.cars) if (c.driver === 'cop') c.driver = 'none';
     // Mason's booth: a respray clears the stars
-    if (p.car && g.stars > 0 && Math.hypot(p.car.x - P2('booth').x, p.car.y - P2('booth').y) < 60 && !(g.sprayT > 0)) { if (g.cash >= 100) { g.cash -= 100; g.stars = 0; p.car.color = pick(['#2b2b33', '#7a3b2e', '#1f4a7a', '#55606e', '#e8ecf0']); p.car.hp = G_VEH[p.car.type].hp; g.cars = g.cars.filter(c => c.type !== 'sheriff' || Math.hypot(c.x - p.x, c.y - p.y) < 400); for (const c of g.cars) if (c.type === 'sheriff') c.driver = 'none'; sfx('cash'); float(g, p.x, p.y - 50, "MASON'S RESPRAY  -$100", P.gn, 18); rescore(); } else say(g, 'A respray is $100. You are short.', 1.4); g.sprayT = 4; }
+    if (p.car && g.stars > 0 && Math.hypot(p.car.x - P2('booth').x, p.car.y - P2('booth').y) < 60 && !(g.sprayT > 0)) { if (g.cash >= 50) { g.cash -= 50; g.stars = 0; p.car.color = pick(['#2b2b33', '#7a3b2e', '#1f4a7a', '#55606e', '#e8ecf0']); p.car.hp = G_VEH[p.car.type].hp; g.cars = g.cars.filter(c => c.type !== 'sheriff' || Math.hypot(c.x - p.x, c.y - p.y) < 400); for (const c of g.cars) if (c.type === 'sheriff') c.driver = 'none'; sfx('cash'); float(g, p.x, p.y - 50, "MASON'S RESPRAY  -$50", P.gn, 18); rescore(); } else say(g, 'A respray is $50. You are short.', 1.4); g.sprayT = 4; }
     g.sprayT = Math.max(0, (g.sprayT || 0) - dt);
     // scrap
     Wd.scrap.forEach(([sx, sy], i) => { if (!g.scrap.includes(i) && Math.hypot(me.x - sx * GT, me.y - sy * GT) < 34) { g.scrap.push(i); g.cash += 40; rescore(); sfx('coin'); float(g, sx * GT, sy * GT - 30, 'SCRAP +$40  (' + g.scrap.length + '/' + Wd.scrap.length + ')', '#ffd23f', 15); } });
@@ -2446,16 +2475,18 @@ function gfd() {
     const NI = Math.ceil(GW * GT / CH), NJ = Math.ceil(GH * GT / CH);
     for (let j = Math.max(0, Math.floor(cam.y / CH)); j <= Math.min(NJ - 1, Math.floor((cam.y + vh) / CH)); j++) for (let i = Math.max(0, Math.floor(cam.x / CH)); i <= Math.min(NI - 1, Math.floor((cam.x + vw) / CH)); i++) cx.drawImage(chunkOf(i, j).cv, i * CH - 1, j * CH - 1);
     // Mason's booth at the shop
-    { const b = P2('booth'); cx.strokeStyle = g.stars ? '#ffd23f' : 'rgba(255,210,63,.5)'; cx.lineWidth = 3; cx.setLineDash([8, 6]); cx.strokeRect(b.x - 34, b.y - 50, 60, 100); cx.setLineDash([]); cx.save(); cx.translate(b.x - 4, b.y); cx.rotate(-Math.PI / 2); text("MASON'S BOOTH · RESPRAY $100", 0, 0, 10, '#1f2a36', 'center', 900); cx.restore(); }
+    { const b = P2('booth'); cx.strokeStyle = g.stars ? '#ffd23f' : 'rgba(255,210,63,.5)'; cx.lineWidth = 3; cx.setLineDash([8, 6]); cx.strokeRect(b.x - 34, b.y - 50, 60, 100); cx.setLineDash([]); cx.save(); cx.translate(b.x - 4, b.y); cx.rotate(-Math.PI / 2); text("MASON'S BOOTH · RESPRAY $50", 0, 0, 10, '#1f2a36', 'center', 900); cx.restore(); }
     // scrap piles
     Wd.scrap.forEach(([sx, sy], i) => { if (g.scrap.includes(i)) return; const X = sx * GT, Y = sy * GT; if (X < cam.x - 40 || X > cam.x + vw + 40 || Y < cam.y - 40 || Y > cam.y + vh + 40) return; cx.fillStyle = 'rgba(0,0,0,.2)'; cx.beginPath(); cx.ellipse(X + 3, Y + 4, 14, 6, 0, 0, 7); cx.fill(); for (let k = 0; k < 5; k++) { cx.save(); cx.translate(X + (k - 2) * 4, Y - k % 2 * 4); cx.rotate(k); cx.fillStyle = ['#8b95a3', '#6b7280', '#a35f2a'][k % 3]; cx.fillRect(-8, -2, 16, 4); cx.restore(); }
       cx.globalAlpha = Math.max(0, Math.sin(t * 2.5 + i)); cx.fillStyle = '#fff'; cx.fillRect(X + 6, Y - 10, 2, 6); cx.fillRect(X + 4, Y - 8, 6, 2); cx.globalAlpha = 1; });
+    // cash on the ground
+    for (const d of g.drops) { const bob = Math.sin(t * 4 + d.x) * 2; cx.globalAlpha = Math.min(1, d.t); cx.fillStyle = 'rgba(0,0,0,.25)'; cx.fillRect(d.x - 8, d.y + 2, 18, 6); cx.save(); cx.translate(d.x, d.y - 6 + bob); cx.rotate(-.25); cx.fillStyle = '#3f8f4a'; cx.fillRect(-10, -5, 20, 10); cx.strokeStyle = '#a8e0a0'; cx.lineWidth = 1; cx.strokeRect(-8, -3.5, 16, 7); text('$', 0, 0, 9, '#e8ffe6', 'center', 900); cx.restore(); cx.globalAlpha = 1; }
     // things that move, back to front
     const items = [];
     for (const c of g.cars) if (c.x > cam.x - 120 && c.x < cam.x + vw + 120 && c.y > cam.y - 120 && c.y < cam.y + vh + 120) items.push({ y: c.y, f: () => drawCar(c, t) });
     for (const pd of g.peds) items.push({ y: pd.y, f: () => { if (pd.down > 0) { cx.save(); cx.translate(pd.x, pd.y); cx.rotate(Math.PI / 2); person(0, 10, pd, 0); cx.restore(); } else person(pd.x, pd.y, pd, pd.moving ? t : 0); } });
     for (const n of Object.keys(GIVERS)) { const q = giverPos(n), C = RPG_CREW[n]; items.push({ y: q.y, f: () => person(q.x, q.y, { ...C, dir: 'down' }, 0) }); }
-    if (!g.p.car && !g.ready) items.push({ y: g.p.y, f: () => { if (g.p.down > 0) { cx.save(); cx.translate(g.p.x, g.p.y); cx.rotate(Math.PI / 2); person(0, 10, { shirt: '#ff8a1e', vest: true, cap: '#ff8a1e', dir: 'down' }, 0); cx.restore(); } else person(g.p.x, g.p.y, { shirt: '#ff8a1e', vest: true, cap: '#ff8a1e', glasses: true, ppe: true, dir: g.p.dir, moving: g.p.moving }, g.p.run / 30); } });
+    if (!g.p.car && !g.ready) items.push({ y: g.p.y, f: () => { if (g.p.down > 0) { cx.save(); cx.translate(g.p.x, g.p.y); cx.rotate(Math.PI / 2); person(0, 10, { shirt: '#ff8a1e', vest: true, cap: '#ff8a1e', dir: 'down' }, 0); cx.restore(); } else { person(g.p.x, g.p.y, { shirt: '#ff8a1e', vest: true, cap: '#ff8a1e', glasses: true, ppe: true, dir: g.p.dir, moving: g.p.moving }, g.p.run / 30); if (g.p.punch > 0) { const [dx, dy] = DIRV[g.p.dir] || [0, 1], k = 1 - g.p.punch / .22, reach = 8 + Math.sin(k * Math.PI) * 16, fx2 = g.p.x + dx * reach, fy2 = g.p.y - 22 + dy * reach; cx.strokeStyle = 'rgba(255,255,255,' + (1 - k) * .8 + ')'; cx.lineWidth = 3; cx.beginPath(); cx.arc(g.p.x, g.p.y - 22, 24, Math.atan2(dy, dx) - .7, Math.atan2(dy, dx) + .7); cx.stroke(); cx.fillStyle = '#d9a57a'; cx.beginPath(); cx.arc(fx2, fy2, 5, 0, 7); cx.fill(); } } } });
     items.sort((a, b) => a.y - b.y); for (const it of items) it.f();
     for (const f of g.fx) { if (f.kind === 'smoke') { cx.fillStyle = 'rgba(80,80,90,' + f.t * .5 + ')'; cx.beginPath(); cx.arc(f.x, f.y - (1 - f.t) * 30, 8 + (1 - f.t) * 10, 0, 7); cx.fill(); } else if (f.kind === 'puff') { cx.fillStyle = 'rgba(240,244,250,' + f.t * .6 + ')'; cx.beginPath(); cx.arc(f.x, f.y, 3 + (.55 - f.t) * 12, 0, 7); cx.fill(); } else if (f.kind === 'snow') { cx.fillStyle = 'rgba(255,255,255,' + f.t + ')'; cx.beginPath(); cx.arc(f.x, f.y, 5 + (1 - f.t) * 8, 0, 7); cx.fill(); } else { cx.fillStyle = f.color; cx.fillRect(f.x, f.y, 3, 3); } }
     // where to go: a ring on the ground, and the crew member with the next mission
@@ -2475,7 +2506,7 @@ function gfd() {
     { const gr = cx.createLinearGradient(0, 0, 0, 72); gr.addColorStop(0, 'rgba(5,6,12,.85)'); gr.addColorStop(.75, 'rgba(5,6,12,.6)'); gr.addColorStop(1, 'rgba(5,6,12,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, W, 72); }
     const st = cur(), M = g.mis ? G_MISSIONS[g.mis.i] : null;
     text(M ? M.name.toUpperCase() : g.m < G_MISSIONS.length ? 'NEXT: ' + G_MISSIONS[g.m].who.toUpperCase() : 'FREE ROAM', 14, 16, 14, '#ff8a1e', 'left', 900);
-    { let s2 = st && st.text ? st.text : !M && g.m < G_MISSIONS.length ? 'Go see ' + G_MISSIONS[g.m].who + ' in the shop yard (yellow marker)' : !M ? 'Collect scrap, explore, drive anything' : ''; cx.font = '700 15px ' + P.font; while (cx.measureText(s2).width > W - 330 && s2.length > 4) s2 = s2.slice(0, -2); text(s2, 14, 40, 15, '#fff', 'left', 700); }
+    { let s2 = st && st.ram ? 'Bump the GFD truck (' + ((g.cars.find(c => c.tag === 'gfd') || {}).joyHits || 0) + '/3), or stop it and pull them out' : st && st.text ? st.text : !M && g.retryI != null ? 'Press R to try ' + G_MISSIONS[g.retryI].name + ' again, or go see ' + G_MISSIONS[g.retryI].who : !M && g.m < G_MISSIONS.length ? 'Go see ' + G_MISSIONS[g.m].who + ' in the shop yard (yellow marker)' : !M ? 'Collect scrap, explore, drive anything' : ''; cx.font = '700 15px ' + P.font; while (cx.measureText(s2).width > W - 330 && s2.length > 4) s2 = s2.slice(0, -2); text(s2, 14, 40, 15, '#fff', 'left', 700); }
     text('$' + g.cash.toLocaleString(), W - 14, 18, 22, '#7ee08a', 'right', 900);
     text(clockOf(g.tod), W - 160, 18, 13, '#aab3c2', 'right', 800);
     { const hot = g.stars >= 3, glow = hot ? 6 + Math.sin(t * 4) * 4 : 0; for (let k = 0; k < 5; k++) { if (k < g.stars && hot) { cx.shadowColor = '#ffb020'; cx.shadowBlur = glow; } text('★', W - 150 + k * 22, 44, 20, k < g.stars ? '#ffd23f' : 'rgba(255,255,255,.2)', 'center', 900); cx.shadowBlur = 0; } }
@@ -2543,7 +2574,7 @@ function build() {
   $('gPlay').addEventListener('pointerdown', () => cv.focus());
   cv.addEventListener('pointerdown', () => { if (paused && $('gWait').hidden) { paused = false; return; } if (!game) return; if (game.ready || game.over) start(); else game.key('action', true); });
 }
-const KEYOF = { '↑': 'up', '↓': 'down', '←': 'left', '→': 'right', W: 'up', Space: 'action', Z: 'left', '/': 'right' };
+const KEYOF = { '↑': 'up', '↓': 'down', '←': 'left', '→': 'right', W: 'up', Space: 'action', F: 'attack', R: 'retry', Z: 'left', '/': 'right' };
 function keysUI() {
   const el = $('gKeys'); if (!el || !game) return;
   const list = (game.controls || []).slice(); if (!game.dom) list.splice(Math.max(0, list.length - 1), 0, [['M'], 'sound']);
@@ -2596,7 +2627,7 @@ function watch(list) {
     $('gWho').textContent = (pending.name || pending.id) + ' needs you'; $('gWhat').textContent = pending.waiting; $('gWait').hidden = false; $('gAnswer').focus();
   }
 }
-const KEYMAP = { n: 'new', N: 'new', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', z: 'left', Z: 'left', '/': 'right', ' ': 'action', Enter: 'action' };
+const KEYMAP = { n: 'new', N: 'new', f: 'attack', F: 'attack', x: 'attack', X: 'attack', r: 'retry', R: 'retry', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', z: 'left', Z: 'left', '/': 'right', ' ': 'action', Enter: 'action' };
 addEventListener('keydown', e => {
   if (!ov || ov.hidden) return;
   if (e.key === 'Escape') { e.preventDefault(); return close(); }

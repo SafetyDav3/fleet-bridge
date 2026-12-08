@@ -7,7 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const R = path.join(__dirname, '..', 'renderer');
 let failures = 0, passes = 0;
-const check = (ok, what) => { if (ok) passes++; else { failures++; console.error('FAIL: ' + what); } };
+const check = (ok, what) => { if (ok) { passes++; if (process.env.SHOW && what.includes(process.env.SHOW)) console.log('ok: ' + what); } else { failures++; console.error('FAIL: ' + what); } };
 
 const now = Date.now(), iso = m => new Date(now - m * 60000).toISOString();
 const projects = [
@@ -514,7 +514,7 @@ async function run() {
       if (g.busted > 0) { st(.5); log.push('busted'); continue; }
       if (!g._mission()) { if (g.m >= 7) break; if (g.passed && g.passed.bad) log.push('failed: ' + g.passed.sub); g.p.car = null; g._start(g.m); continue; }
       const s = g._cur(); if (!s) { st(.05); continue; }
-      if (s.getin) { const t = truck(); if (g.p.car !== t) { if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } t.vx = t.vy = 0; g.p.x = t.x; g.p.y = t.y + 40; g._action(); } st(.05); continue; }
+      if (s.getin) { const t = s.getin === 'any' ? g.cars.find(c => c.tag === 'codey') : truck(); if (g.p.car !== t) { if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } t.vx = t.vy = 0; g.p.x = t.x; g.p.y = t.y + 40; g._action(); } st(.05); continue; }
       if (s.ram) { const t = truck(); t.joyHits = 4; st(.05); continue; }
       if (s.lose) { g.stars = 0; st(.05); continue; }
       if (s.goto) { const tg = g._target(); if (s.need === 'gfd') { const t = truck(); if (g.p.car !== t) { g.p.x = t.x; g.p.y = t.y + 40; g._action(); } t.x = tg.x; t.y = tg.y; t.vx = t.vy = 0; } else { if (s.need === 'foot' && g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } if (g.p.car) { g.p.car.x = tg.x; g.p.car.y = tg.y; g.p.car.vx = g.p.car.vy = 0; } else { g.p.x = tg.x; g.p.y = tg.y; } } st(.05); continue; }
@@ -526,6 +526,40 @@ async function run() {
   check(gRun[0] === 7 && gRun[1] === true, 'GFD: a robot finishes all seven missions and the credits roll (' + gRun + ')');
   const gWorld = await G(`g.ready = false; g.over = false; g.credits = null; g.dlg = null; g.mis = null; g.p.car = null; g.p.x = 120 * 32; g.p.y = 60 * 32 + 40; g.stars = 2; let ai = 0, cops = 0, peds = 0, bad = 0, bust = false; for (let i = 0; i < 600; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); ai = Math.max(ai, g.cars.filter(c => c.driver === 'ai').length); cops = Math.max(cops, g.cars.filter(c => c.type === 'sheriff').length); peds = Math.max(peds, g.peds.length); bad += g.cars.filter(c => !isFinite(c.x) || !isFinite(c.y)).length; if (g.busted > 0) bust = true; } return [ai, cops, peds, bad, bust];`);
   check(gWorld[0] >= 10 && gWorld[1] >= 1 && gWorld[3] === 0, 'GFD: ten seconds in the city: traffic, the sheriff and people on the sidewalks, nothing breaks (traffic, sheriff, people, broken: ' + gWorld + ')');
+  // GFD, mission one played the way a person would: Codey's pickup, bump the truck three times, or stop it and pull them out
+  const gJoy = await G(`localStorage.removeItem('fleet-gfd'); g.key('new', true); g.ready = false; g.over = false; g.credits = null; g.p.car = null; g.stars = 0; g.busted = 0; g.mis = null; g.dlg = null; g.m = 0;
+    const st = n => { for (let i = 0; i < n; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); } }, talk = () => { while (g.dlg) g.key('action', true); };
+    g.p.x = 57.5 * 32; g.p.y = 47.6 * 32 + 20; g.key('action', true); talk(); const pickup = g.cars.find(c => c.tag === 'codey'), s1 = g._cur().getin;
+    g.p.x = pickup.x; g.p.y = pickup.y + 26; g.key('action', true); st(2); const s2 = !!g._cur().ram || !!g._cur().spawnJoy;
+    const truck = g.cars.find(c => c.tag === 'gfd' && c.joy), hits = [];
+    for (let n = 0; n < 3; n++) { st(50); const ca = Math.cos(truck.a), sa = Math.sin(truck.a); const me = g.p.car; me.x = truck.x - ca * 75; me.y = truck.y - sa * 75; me.a = truck.a; me.vx = ca * (Math.abs(truck.v) + 180); me.vy = sa * (Math.abs(truck.v) + 180); st(25); hits.push(truck.joyHits || 0); }
+    st(2); const afterRam = g._cur() && g._cur().getin;
+    g.p.car.driver = 'none'; g.p.car = null; truck.vx = truck.vy = 0; g.p.x = truck.x; g.p.y = truck.y + 30; g.key('action', true); const inTruck = g.p.car === truck;
+    return [s1, s2, hits.join('/'), afterRam, inTruck, truck.joy, Math.round(truck.x / 32) + ',' + Math.round(truck.y / 32)];`);
+  check(gJoy[0] === 'any' && gJoy[1] && gJoy[2].endsWith('3') && gJoy[3] === 'gfd' && gJoy[4] && gJoy[5] === false, 'GFD mission one: Codey\'s pickup, three bumps and the joyrider gives up, then the truck is yours (step, found, hits, next step, in the truck, still a joyride, where: ' + gJoy + ')');
+  const gYank = await G(`g.p.car = null; g.cars = g.cars.filter(c => c.tag !== 'gfd'); g.mis = null; g._start(0); while (g.dlg) g.key('action', true);
+    const st = n => { for (let i = 0; i < n; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); } }; const pickup = g.cars.find(c => c.tag === 'codey'); g.p.x = pickup.x; g.p.y = pickup.y + 26; g.key('action', true); st(2);
+    const truck = g.cars.find(c => c.tag === 'gfd' && c.joy); g.p.car.driver = 'none'; g.p.car = null;
+    g.p.x = truck.x; g.p.y = truck.y + 30; g.key('action', true); const fast = truck.joy && (truck.joyHits || 0) === 0;
+    truck.stunT = 2; st(40); g.p.x = truck.x; g.p.y = truck.y + 30; g.key('action', true); st(2);
+    return [fast, Math.round(Math.abs(truck.v)), truck.joy, g._cur() && g._cur().getin];`);
+  check(gYank[0] && gYank[2] === false && gYank[3] === 'gfd', 'GFD mission one: a moving truck cannot be opened, a stopped one can, and pulling the joyrider out ends the chase (refused while moving, speed when stopped, still a joyride, next step: ' + gYank + ')');
+  // GFD: F punches. Somebody goes down, drops a little cash, and you pick it up by walking over it
+  const gPunch = await G(`g.mis = null; g.p.car = null; g.stars = 0; g.cars = g.cars.filter(c => c.type !== 'sheriff'); g.p.x = 120 * 32; g.p.y = 47 * 32; g.p.dir = 'right'; g.p.punch = 0; g.p.down = 0; const rnd0 = Math.random; Math.random = () => .1;
+    g.peds = [{ x: g.p.x + 22, y: g.p.y, dx: 0, dy: 0, t: 5, down: 0, shirt: '#c0392b', cap: null, hair: '#222', dir: 'left' }]; const cash0 = g.cash;
+    g.key('attack', true); const down = g.peds[0].down > 0, drops = g.drops.length; const d = g.drops[0]; if (d) { g.p.x = d.x; g.p.y = d.y; } for (let i = 0; i < 3; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); }
+    Math.random = rnd0; return [down, drops, g.cash - cash0, g.stars];`);
+  check(gPunch[0] && gPunch[1] === 1 && gPunch[2] > 0 && gPunch[3] === 0, 'GFD: F punches somebody over, they drop cash, walking over it picks it up, and no deputy saw (down, drops, cash picked up, stars: ' + gPunch + ')');
+  // GFD: the sheriff is slower than you and easy to lose on the open road
+  const gLose = await G(`g.mis = null; g.dlg = null; g.busted = 0; g.peds = []; if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } g.cars = g.cars.filter(c => c.type !== 'sheriff'); const c = g._mk('sedan', 4 * 32, 60 * 32 - 30, 0, {}); g.p.x = c.x; g.p.y = c.y; g._action(); const car = g.p.car; car.hp = 999; g.stars = 2; g.seen = 0;
+    if (document.activeElement) document.activeElement.blur(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' })); let busted = false, minD = 1e9;
+    for (let i = 0; i < 60 * 16; i++) { g.freeze = 0; g.cars = g.cars.filter(k => k.driver !== 'ai'); window.FleetGames._step(1 / 60); car.y = 60 * 32 - 30; car.vy = 0; car.a = 0; if (g.busted > 0) busted = true; for (const k of g.cars) if (k.type === 'sheriff') minD = Math.min(minD, Math.hypot(k.x - car.x, k.y - car.y)); if (car.x > 170 * 32) { car.x = 6 * 32; } }
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' })); return [g.stars, busted, Math.round(minD)];`);
+  check(gLose[0] === 0 && !gLose[1], 'GFD: two stars on an open road (traffic cleared): you outrun the sheriff and lose them within 16 seconds (stars left, busted, closest a deputy got: ' + gLose + ')');
+  // GFD: a failed mission can be tried again with R, straight from the shop yard, no speeches
+  const gRetry = await G(`g.p.car = null; g.mis = null; g.stars = 0; g._start(1); while (g.dlg) g.key('action', true); const m = g._mission(); m.timer = .01; for (let i = 0; i < 3; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); }
+    const failed = !g._mission() && g.retryI === 1; g.p.x = 150 * 32; g.key('retry', true); return [failed, !!g._mission() && g._mission().i === 1, !g.dlg, Math.round(g.p.x / 32), g._cur() && g._cur().text];`);
+  check(gRetry[0] && gRetry[1] && gRetry[2] && gRetry[3] === 60, 'GFD: after a failed mission R starts it again from the shop yard without the speeches (failed, running again, no talk, at x, step: ' + gRetry + ')');
   // GFD driving: speed builds properly, a turn keeps it, ice slides, walls are slid along, not stuck to
   const gDrive = await G(`g.ready = false; g.over = false; g.credits = null; g.dlg = null; g.mis = null; g.stars = 0; g.busted = 0; if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; }
     if (document.activeElement) document.activeElement.blur(); const K = (k, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: k })), st = n => { for (let i = 0; i < n; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); } };
