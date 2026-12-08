@@ -131,7 +131,7 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .tmsg.w{color:#fff;background:var(--rd);border-radius:8px;padding:6px 8px}.tmsg.s{color:#f3c55a}
 /* list view */
 .list{display:flex;flex-direction:column;gap:6px}
-.row{position:relative;display:grid;grid-template-columns:14px minmax(120px,1.1fr) minmax(140px,2fr) minmax(90px,1fr) 92px 110px 34px;gap:12px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px 10px 8px 12px;cursor:pointer;min-height:50px}
+.row{position:relative;display:grid;grid-template-columns:14px minmax(120px,1.1fr) minmax(140px,2fr) minmax(90px,1fr) 92px 110px auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px 10px 8px 12px;cursor:pointer;min-height:50px}
 .row.wait{border-color:var(--rd);box-shadow:0 0 18px rgba(255,91,79,.3)}.row.fin{opacity:.55}.row.stale{filter:saturate(.5)}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--gn)}.dot.w{background:var(--rd)}.dot.s{background:#f3c55a}.dot.d{background:var(--rd)}
 .row .nm{font-weight:700;font-size:15px}.row .nm small{display:block;font-size:12px;color:var(--mut);font-weight:400}
@@ -139,8 +139,8 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .row .sp.w{color:var(--rd)}
 .row .ce{font-size:18px;color:var(--sk);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .row .lr{font-size:12px;color:var(--mut);text-align:right;text-transform:none;letter-spacing:.2px}
-.row .x{position:static}
-@media(max-width:760px){.row{grid-template-columns:12px minmax(0,1fr) 80px 34px}.row .bc,.row .lr,.row .sp{display:none}}
+.row .x{position:static}.row .ra{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+@media(max-width:760px){.row{grid-template-columns:12px minmax(0,1fr) 80px auto}.row .bc,.row .lr,.row .sp{display:none}}
 /* hidden panel */
 #hidBar{margin-top:16px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--mut)}
 #hidBar .hl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;text-transform:none;letter-spacing:.2px}
@@ -503,6 +503,30 @@ body{font:16px/1.4 Antonio,'Arial Narrow',system-ui,sans-serif;letter-spacing:1.
 .chk span{flex:1 1 220px}.chk.late{border-color:#f3c55a;color:var(--ink)}
 :root[data-theme=bridge][data-color=daylight] .chk.late,:root[data-theme=andon][data-color=light] .chk.late,:root[data-theme=minimal][data-color=light] .chk.late{border-color:#9a6100}
 :root[data-theme=mission] .chk{border-radius:0;font-family:inherit}
+/* pins, the Today view, the search box (2.10.0) */
+.pin{position:absolute;top:16px;right:184px;z-index:2;width:28px;height:28px;border-radius:50%;border:1px solid var(--ln);background:var(--pn);color:var(--mut);font:15px/1 system-ui,sans-serif;cursor:pointer;padding:0}
+.pin.on{color:#f3c55a;border-color:#f3c55a}.pin:hover,.pin:focus-visible{color:var(--ink);border-color:var(--sk);outline:none}
+.tile .pin{top:8px;right:44px}
+.grid.one .pin{right:52px}
+:root[data-theme=bridge][data-color=daylight] .pin.on,:root[data-theme=andon][data-color=light] .pin.on,:root[data-theme=minimal][data-color=light] .pin.on{color:#9a6100;border-color:#9a6100}
+#q{font:15px system-ui,sans-serif;text-transform:none;letter-spacing:0;padding:7px 12px;min-height:38px;border-radius:19px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);width:200px;margin-left:10px}
+#q:focus{outline:2px solid var(--sk);outline-offset:1px}
+.grid.tdy{display:block}
+.today{max-width:1180px;margin:0 auto}
+.tsum{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;padding:16px 20px;border:1px solid var(--ln);border-radius:16px;background:var(--card);margin-bottom:14px}
+.tcnt{display:flex;flex-direction:column;align-items:flex-start}.tcnt b{font-size:40px;line-height:1;color:var(--sk);font-variant-numeric:tabular-nums}.tcnt span{font-size:13px;color:var(--mut)}.tcnt.w b{color:var(--rd)}
+.tnames{flex:1 1 320px;display:flex;flex-direction:column;gap:4px;font-size:14px;text-transform:none;letter-spacing:.2px}.tnames em{font-style:normal;color:var(--mut);margin-right:6px}
+.tn{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--ln);border-radius:10px;padding:1px 8px;cursor:pointer;margin:1px 2px}.tn:hover,.tn:focus-visible{border-color:var(--sk);outline:none}
+.tlast{flex-basis:100%;font-size:13px;color:var(--mut);text-transform:none;letter-spacing:.2px}
+.tlog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.tlog li{display:grid;grid-template-columns:78px minmax(120px,220px) minmax(0,1fr);gap:14px;align-items:baseline;padding:8px 12px;border-radius:10px;background:var(--card);cursor:pointer;text-transform:none;letter-spacing:.2px;font-size:15px}
+.tlog li:hover{outline:1px solid var(--ln)}
+.tlog time{color:var(--mut);font-variant-numeric:tabular-nums}.tlog b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tlog small{color:var(--mut)}
+.tlog i{font-style:normal;margin-right:8px;padding:0 8px;border-radius:8px;border:1px solid var(--ln)}
+.tlog i.fin{color:var(--gn);border-color:var(--gn)}.tlog i.ask{color:var(--rd);border-color:var(--rd)}.tlog i.rel{color:var(--sk);border-color:var(--sk)}.tlog i.you{color:var(--ink);border:0;padding:0}
+@media(max-width:760px){.tlog li{grid-template-columns:60px minmax(0,1fr)}.tlog li span{grid-column:1/-1}#q{width:140px}}
+:root[data-theme=mission] .tsum,:root[data-theme=mission] .tlog li,:root[data-theme=mission] #q,:root[data-theme=mission] .pin,:root[data-theme=mission] .tlog i,:root[data-theme=mission] .tn{border-radius:0;font-family:'JetBrains Mono',Consolas,monospace}
+.chk.nr{border-style:solid}
 /* ---- the waiting games ---- */
 #games{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;gap:14px;padding:18px max(2vw,14px);background:var(--bg);text-transform:none;letter-spacing:0}
 #games[hidden],#games [hidden]{display:none!important}
@@ -564,7 +588,7 @@ html.gaming body{overflow:hidden}
     <div class="clk"><b id="clk">--:--</b><span id="sdt">Stardate</span><em id="bld"></em></div>
   </header>
   <nav class="tbar" aria-label="Views and tools">
-    <div class="grp" role="group" aria-label="View"><span>View</span><button class="chip" data-view="consoles">Consoles</button><button class="chip" data-view="tiles">Tiles</button><button class="chip" data-view="list">List</button><button class="chip" id="denseBtn" aria-pressed="false" title="One line per console; More opens one">Compact</button></div>
+    <div class="grp" role="group" aria-label="View"><span>View</span><button class="chip" data-view="consoles">Consoles</button><button class="chip" data-view="tiles">Tiles</button><button class="chip" data-view="list">List</button><button class="chip" data-view="today">Today</button><button class="chip" id="denseBtn" aria-pressed="false" title="One line per console; More opens one">Compact</button></div><input id="q" type="search" placeholder="Find a project" aria-label="Find a project" hidden>
     <div class="tools" id="tools"></div>
   </nav>
   <main id="main">

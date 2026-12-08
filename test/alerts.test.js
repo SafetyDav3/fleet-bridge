@@ -25,7 +25,7 @@ const electron = {
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') +
-  '\nmodule.exports = { autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
+  '\nmodule.exports = { maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
 const M = m.exports;
@@ -137,6 +137,21 @@ passed++;
     S.autoCheck = false; M.set([{ id: 'quiet2', name: 'Q2', updated: ago(60) }], { ok: true, at: now }); await M.autoCheckIn();
     assert.ok(!fs.existsSync(path.join(dir, 'quiet2.reply.json')), 'with the option off, Fleet asks nobody by itself');
     S.repo = keep.repo; S.driveFolder = keep.driveFolder; S.autoCheck = true; fs.rmSync(dir, { recursive: true, force: true });
+    passed++;
+  }
+  { // the daily summary: once a day, after the set time, with what finished, what waits and what is at work
+    const S = M.settings(); S.summaryOn = true; S.summaryAt = '17:00'; S.notifications = true;
+    const base = new Date(t + 3 * 864e5); base.setHours(16, 50, 0, 0); t = base.getTime();
+    const at = m => new Date(t - m * 60000).toISOString();
+    M.set([{ id: 'a', name: 'Alpha', updated: at(30), done: true }, { id: 'b', name: 'Bravo', updated: at(5), waiting: 'Pick one' }, { id: 'c', name: 'Charlie', updated: at(2), step: 'x' }], { ok: true, at: t });
+    assert.strictEqual(M.maybeSummary(t), null, 'not before the set time');
+    t += 15 * 60000;
+    const n0 = notes.length, sm = M.maybeSummary(t);
+    assert.ok(sm && /1 finished: Alpha/.test(sm.text) && /1 waiting on you: Bravo/.test(sm.text) && /1 still at work: Charlie/.test(sm.text), 'the summary says what finished, waits and works (' + (sm && sm.text) + ')');
+    assert.strictEqual(notes.slice(n0).filter(n => n.title === 'Fleet: your day').length, 1, 'it goes out as one notification');
+    assert.strictEqual(M.maybeSummary(t + 60000), null, 'once a day');
+    S.summaryOn = false; t += 864e5; assert.strictEqual(M.maybeSummary(t), null, 'off means off');
+    S.summaryOn = true;
     passed++;
   }
   const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'win32' });

@@ -31,6 +31,7 @@ const chatOf=p=>typeof p.chat==='string'&&/^https:\/\/claude\.ai\//.test(p.chat)
 const isSnoozed=p=>{const z=snoozed[p.id];return !!(z&&z.text===String(p.waiting||'')&&z.until>Date.now())};
 const isAcked=p=>acked[p.id]===String(p.waiting||'');
 let dense=false,color='classic',carRGB='255 45 45';
+let pinned={}, summary=null, query='';
 let projects=[], open={}, typed={}, view='consoles', theme='bridge', motion=true, dismissed={}, build=null, armed=null;
 const TABS=['status','reply','log','alerts'],TABN={status:'Status',reply:'Reply',log:'Log',alerts:'Alerts'};
 const route=()=>{let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch{}const [id,t]=h.split('/');return{id:id||'',tab:TABS.includes(t)?t:'status'}};
@@ -97,21 +98,28 @@ const isWait=p=>!!(p.waiting&&String(p.waiting).trim());
 let sized={};   // id -> 'mini' | 'full': a console you shrank or opened, overriding the Compact switch
 const isMini=p=>!route().id&&(sized[p.id]?sized[p.id]==='mini':dense);
 // one status light per console, with its word beside it (never colour alone)
-function lampOf(p){const ls=linkState(p);return isWait(p)?['r','INPUT']:isDone(p)?['g','DONE']:ls==='ok'?['g','OK']:ls==='power'?['y','RESERVE']:ls==='stale'?['y','QUIET']:['r','DOWN']}
+function lampOf(p){const ls=linkState(p);return isWait(p)?['r','INPUT']:isDone(p)?['g','DONE']:notAnswering(p)?['r','NO ANSWER']:ls==='ok'?['g','OK']:ls==='power'?['y','RESERVE']:ls==='stale'?['y','QUIET']:['r','DOWN']}
 function etaHTML(p){const upd=Date.parse(p.updated),eta=Date.parse(p.eta);
   return isDone(p)?'<div class="eta fin">Complete</div><div class="sub etasub">'+(upd?'Finished '+esc(hm(new Date(upd))):'')+'</div>'
    :'<div class="eta" data-eta="'+(eta||'')+'" data-upd="'+(upd||'')+'">--:--:--</div><div class="sub etasub">'+(eta?'ETA '+esc(hm(new Date(eta))):'No ETA')+'</div>'}
 function waitHTML(p){return isWait(p)?'<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span><button class="ob" data-reply>Reply</button></div>'+decHTML(p,false):''}
 // "Last report 10:05 (6 min ago)": the minutes are filled in by the clock, so the console is not rebuilt every minute
 // A quiet console says whether Fleet has asked for news, and when nobody answers, offers the chat (a stopped session hears nothing else).
+// A quiet project Fleet asked for news more than six minutes ago, with no report since: its session has likely stopped.
+function notAnswering(p){if(isDone(p)||isWait(p)||!['stale','down'].includes(linkState(p)))return false;const r=(replies[p.id]||[]).filter(x=>x.ping),c=r[r.length-1],at=c?Date.parse(c.at):0;return at>(Date.parse(p.updated)||0)&&Date.now()-at>6*60000}
+// A Claude that keeps posting but never reads its notes: it posted 10+ minutes after a note and its reply_seen is still older.
+function unreadNote(p){const seen=Date.parse(p.reply_seen)||0,upd=Date.parse(p.updated)||0;return (replies[p.id]||[]).filter(r=>{const t=Date.parse(r.at)||0;return t>seen&&upd-t>10*60000}).pop()||null}
+function notesHTML(p){const r=unreadNote(p);if(!r)return '';const chat=chatOf(p);
+  return '<div class="chk late nr"><span>Its Claude has posted since your note at '+esc(hm(new Date(r.at)))+' but has not read it. Its Fleet instructions may be out of date: in its chat, type /fleet.</span>'+(chat?'<button class="chip go" data-wake="/fleet" title="Copies /fleet and opens the chat: paste it and press Enter">Open chat</button>':'')+'</div>'}
 function checkHTML(p){if(isDone(p)||isWait(p)||!['stale','down'].includes(linkState(p)))return '';
   const r=(replies[p.id]||[]).filter(x=>x.ping),c=r[r.length-1],at=c?Date.parse(c.at):0,upd=Date.parse(p.updated)||0;
   if(!at||at<upd)return '<div class="chk"><span>No report for a while.</span><button class="chip" data-check>Ask for an update</button></div>';
   const late=Date.now()-at>6*60000,chat=chatOf(p);
   return '<div class="chk'+(late?' late':'')+'"><span>'+(c.auto?'Fleet asked':'Asked')+' for an update at '+esc(hm(new Date(at)))+'. '+(late?'No answer: its session may have stopped.':'Waiting for its answer.')+'</span>'+
    (late&&chat?'<button class="chip go" data-wake title="Copies p and opens the chat: paste it and press Enter">Open chat</button>':'')+(late?'<button class="chip" data-check>Ask again</button>':'')+'</div>'}
-function updHTML(p){const upd=Date.parse(p.updated);return checkHTML(p)+'<div class="upd">Last report '+(upd?esc(hm(new Date(upd)))+' (<span data-ago="'+upd+'"></span>)':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'}
-const cbtns=p=>'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(route().id?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p);
+function updHTML(p){const upd=Date.parse(p.updated);return checkHTML(p)+notesHTML(p)+'<div class="upd">Last report '+(upd?esc(hm(new Date(upd)))+' (<span data-ago="'+upd+'"></span>)':'never')+(p._source?' · via '+(p._source==='drive'?'Google Drive':'GitHub'):'')+'</div>'}
+const pinBtn=p=>'<button class="pin'+(pinned[p.id]?' on':'')+'" data-pin aria-pressed="'+!!pinned[p.id]+'" title="'+(pinned[p.id]?'Unpin':'Pin to the top (under anything waiting on you)')+'" aria-label="'+(pinned[p.id]?'Unpin':'Pin to the top')+'">'+(pinned[p.id]?'★':'☆')+'</button>';
+const cbtns=p=>pinBtn(p)+'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(route().id?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p);
 const sizeBtn=p=>route().id?'':'<button class="more" data-more aria-expanded="'+!isMini(p)+'" title="'+(isMini(p)?'Show the whole console':'Shrink to one line')+'">'+(isMini(p)?'More':'Less')+'</button>';
 const conCls=p=>{const ls=linkState(p);return (isDone(p)?' fin':'')+(isWait(p)?' wait':'')+(ls!=='ok'&&!isWait(p)?' stale':'')};
 
@@ -147,7 +155,7 @@ function car(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),ls=linkStat
      '<div class="log" data-log></div>'+(p.next?'<div class="nx">Next // '+esc(p.next)+'</div>':'')+'</div>'+
     '<div class="rd">'+(st.length?'<div class="gear"><small>Stage</small><b>'+gear+'</b><small>of '+st.length+'</small></div>':'')+
      '<div class="sub">'+esc(p.eta_label||wd('eta'))+'</div>'+etaHTML(p)+'</div></div>'+
-   '<div class="lamps">'+lamp(isWait(p),'r','wait','INPUT')+lamp(true,ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r','link',ls==='ok'?'LINK':ls==='power'?'RESERVE':ls==='stale'?'QUIET':'NO LINK')+
+   '<div class="lamps">'+lamp(isWait(p),'r','wait','INPUT')+lamp(true,ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r','link',notAnswering(p)?'NO ANSWER':ls==='ok'?'LINK':ls==='power'?'RESERVE':ls==='stale'?'QUIET':'NO LINK')+
     lamp(act>0,'c','crew','CREW '+act)+lamp(!!p.live,'g','rel','REL '+esc(p.live||'—'))+lamp(!!p.building,'w','bld','NEXT '+esc(p.building||'—'))+lamp(isDone(p),'g','link','FINISH')+'</div>'+
    '<div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+waitHTML(p)+updHTML(p)+'</section>'}
 
@@ -165,7 +173,7 @@ function term(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),n=Math.rou
    '<div class="log" data-log></div><div class="det'+(open[p.id]?' on':'')+'" data-det>'+esc(open[p.id]||'')+'</div>'+waitHTML(p)+updHTML(p)+'</section>'}
 // Shop Floor: an andon board. The state is told three ways at once: the thick edge, the tint, and the word.
 function board(p){const pct=Math.max(0,Math.min(100,Number(p.pct)||0)),ls=linkState(p);
-  const [k,word]=isWait(p)?['blk','WAITING ON YOU']:isDone(p)?['rdy','DONE']:ls==='ok'?['run','RUNNING']:ls==='stale'||ls==='power'?['idle','QUIET']:['idle','NO REPORT'];
+  const [k,word]=isWait(p)?['blk','WAITING ON YOU']:isDone(p)?['rdy','DONE']:notAnswering(p)?['idle','NOT ANSWERING']:ls==='ok'?['run','RUNNING']:ls==='stale'||ls==='power'?['idle','QUIET']:['idle','NO REPORT'];
   return '<section class="con board st-'+k+conCls(p)+'" data-id="'+esc(p.id)+'">'+cbtns(p)+
    '<div class="bs">'+word+'</div><div class="bn">'+esc(p.name||p.id)+'</div><div class="bstep">'+esc(p.step||'Standing by')+'</div>'+
    '<div class="bnums"><div class="bpct">'+(isDone(p)?'✓':pct+'<small>%</small>')+'</div><div class="beta">'+etaHTML(p)+'</div></div>'+
@@ -197,7 +205,7 @@ function card(p){
   const blips=ws.map((w,i)=>{const h=hash(w.name+i),deg=h%360,a=deg*Math.PI/180,r=14+(h%28),on=w.state!=='done';return '<circle cx="'+(50+r*Math.cos(a)).toFixed(1)+'" cy="'+(50+r*Math.sin(a)).toFixed(1)+'" r="4" fill="'+(on?'#7ee08a':'#5d6b62')+'"'+(on?' class="bp" data-ph="'+Math.round((deg+90)%360/360*3000)+'"':'')+'/>'}).join('');
   // finished helpers first, working ones last: the list sits scrolled to the bottom, so the live ones show and the done ones fade off the top
   const crew=ws.length?[...ws.filter(w=>w.state==='done'),...ws.filter(w=>w.state!=='done')].map(w=>'<div class="cr'+(w.state==='done'?' done':'')+'"><i'+(w.state==='done'?'':' class="bl"')+'></i>'+esc(w.name)+(w.state==='done'?' ✓':'')+'</div>').join(''):'<div class="cr done">'+wd('none')+'</div>';
-  const linkLbl=ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
+  const linkLbl=notAnswering(p)?'NO ANSWER':ls==='ok'?'LINK OK':ls==='power'?'RESERVE PWR':ls==='stale'?'LINK STALE':'LINK DOWN', linkCls=ls==='ok'?'g':ls==='stale'||ls==='power'?'y':'r';
   const upd=Date.parse(p.updated);
   let ft;
   if(wait)ft='<div class="ft w"><span>⏸ Waiting on you: '+esc(p.waiting)+(isSnoozed(p)?' <em>(snoozed until '+esc(hm(new Date(snoozed[p.id].until)))+')</em>':'')+'</span>'+'<button class="ob" data-reply>Reply</button></div>'+decHTML(p,false);
@@ -207,7 +215,7 @@ function card(p){
   else ft='<div class="ft">All systems nominal. No input required, Captain.</div>';
   const eta=Date.parse(p.eta);
   return '<section class="con'+(isDone(p)?' fin':'')+(wait?' wait':'')+(ls!=='ok'&&!wait?' stale':'')+'" data-id="'+id+'">'+
-   '<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(solo?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p)+'<div class="el"></div><div class="tb"></div>'+
+   pinBtn(p)+'<button class="x" data-x title="Close this console (it comes back when the project reports again)" aria-label="Close">✕</button>'+(solo?'':'<button class="pop" data-solo title="Show only this console">Focus ⤢</button>')+sizeBtn(p)+'<div class="el"></div><div class="tb"></div>'+
    '<div class="side">'+
     '<button class="pl a" data-d="rel">REL '+esc(p.live||'—')+'</button>'+
     '<button class="pl b" data-d="bld">NEXT '+esc(p.building||'—')+'</button>'+
@@ -252,7 +260,7 @@ function stateOf(p){const ls=linkState(p),wait=!!(p.waiting&&String(p.waiting).t
 function msgOf(p,S){if(S.wait)return['w','⏸ Waiting on you: '+p.waiting];if(S.ls==='power')return['s','Holding on reserve power'];if(S.ls==='stale')return['s','No report for a while'];if(S.ls==='down')return['s','Link down'];if(S.done)return['','Mission complete'];return['','All systems nominal']}
 function tile(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
   return '<article class="tile'+(S.wait?' wait':'')+(S.ls!=='ok'&&!S.wait?' stale':'')+(S.done?' fin':'')+'" data-id="'+esc(p.id)+'" tabindex="0">'+
-   '<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button>'+
+   '<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button>'+pinBtn(p)+
    '<h3>'+esc(p.name||p.id)+(p.building?' // '+esc(p.building):'')+'</h3><div class="ttl">'+esc(p.step||'Standing by')+'</div>'+
    '<div class="mbar"><i style="width:'+S.pct+'%"></i></div>'+
    '<div class="trow"><span>'+S.pct+'% · '+(Array.isArray(p.workers)?p.workers.filter(w=>w.state!=='done').length:0)+' working</span><span>'+(S.eta&&!S.done?'ETA '+esc(hm(new Date(S.eta)))+' ':'')+(S.done?'<b class="eta fin">Done</b>':'<b class="eta" data-eta="'+(S.eta||'')+'" data-upd="'+(S.upd||'')+'"></b>')+'</span></div>'+
@@ -265,7 +273,7 @@ function row(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
    '<div class="bc"><div class="mbar"><i style="width:'+S.pct+'%"></i></div><div class="lr" style="text-align:left">'+S.pct+'%</div></div>'+
    (S.done?'<div class="ce eta fin">Done</div>':'<div class="ce eta" data-eta="'+(S.eta||'')+'" data-upd="'+(S.upd||'')+'"></div>')+
    '<div class="lr">'+(S.upd?'Report '+esc(hm(new Date(S.upd))):'No report')+'</div>'+
-   (S.wait?'<button class="ob" data-reply>Reply</button>':'')+'<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button></div>'}
+   '<div class="ra">'+(S.wait?'<button class="ob" data-reply>Reply</button>':'')+'<button class="x" data-x title="Close (comes back when the project reports again)" aria-label="Close">✕</button></div></div>'}
 function hiddenBar(){
   const hid=projects.filter(isHidden);const el=$('hidBar');
   if(!hid.length){el.innerHTML='';return}
@@ -319,21 +327,42 @@ function patch(g,items,make){
     if(g.children[i]!==el)g.insertBefore(el,g.children[i]||null)});
   for(const el of old.values())el.remove();
   return made}
+// Today: every report, answer and check-in from today across all projects, newest first, under a live summary.
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()};
+function todayHTML(){const now=Date.now(),day=dayKey(now),isToday=t=>dayKey(Date.parse(t)||0)===day,nm=id=>{const p=projects.find(x=>x.id===id);return p?(p.name||p.id):id};
+  const ev=[];
+  for(const id of Object.keys(history)){const h=history[id]||[];h.forEach((e,i)=>{if(!isToday(e.at))return;const prev=h[i-1]||{};
+    const tags=[];if(e.done&&!prev.done)tags.push(['fin','Finished']);if(e.waiting&&e.waiting!==prev.waiting)tags.push(['ask','Asked you: '+e.waiting]);if(e.live&&prev.live!==undefined&&e.live!==prev.live)tags.push(['rel','Live: '+e.live]);
+    if(!tags.length&&e.step===prev.step&&e.pct===prev.pct)return;
+    ev.push({at:Date.parse(e.at),id,tags,step:e.step,pct:e.pct})})}
+  for(const id of Object.keys(replies))for(const r of replies[id]||[])if(isToday(r.at))ev.push({at:Date.parse(r.at),id,you:r.ping?(r.auto?'Fleet asked for an update':'You asked for an update'):'You: '+r.text});
+  ev.sort((a,b)=>b.at-a.at);
+  const live=projects.filter(p=>!isHidden(p)),fin=live.filter(p=>isDone(p)&&isToday(p.updated)),wt=live.filter(isWait),run=live.filter(p=>!isDone(p)&&!isWait(p)&&isToday(p.updated)),na=live.filter(notAnswering);
+  const list=a=>a.map(p=>'<button class="tn" data-go="'+esc(p.id)+'">'+esc(p.name||p.id)+'</button>').join(' ');
+  return '<section class="today" aria-label="Today">'+
+   '<div class="tsum"><div class="tcnt"><b>'+fin.length+'</b><span>finished</span></div><div class="tcnt w"><b>'+wt.length+'</b><span>waiting on you</span></div><div class="tcnt"><b>'+run.length+'</b><span>at work</span></div>'+(na.length?'<div class="tcnt w"><b>'+na.length+'</b><span>not answering</span></div>':'')+
+    '<div class="tnames">'+(wt.length?'<div><em>Waiting on you</em> '+list(wt)+'</div>':'')+(fin.length?'<div><em>Finished</em> '+list(fin)+'</div>':'')+(na.length?'<div><em>Not answering</em> '+list(na)+'</div>':'')+'</div>'+
+    '<div class="tlast">'+(summary&&summary.at?'Daily summary sent at '+esc(hm(new Date(summary.at)))+(dayKey(Date.parse(summary.at))===day?'':' ('+esc(new Date(summary.at).toLocaleDateString([],{weekday:'short'}))+')'):'The daily summary goes out at the time set in Options.')+'</div></div>'+
+   (ev.length?'<ol class="tlog">'+ev.slice(0,200).map(e=>'<li data-go="'+esc(e.id)+'"><time>'+esc(hm(new Date(e.at)))+'</time><b>'+esc(nm(e.id))+'</b><span>'+
+     (e.you?'<i class="you">'+esc(e.you)+'</i>':(e.tags.map(([k,t])=>'<i class="'+k+'">'+esc(t)+'</i>').join('')+(e.tags.some(t=>t[0]==='ask')?'':esc(e.step||'')+(e.pct!=null&&e.pct!==''?' <small>'+e.pct+'%</small>':''))))+'</span></li>').join('')+'</ol>'
+    :'<div class="empty">Nothing reported yet today.</div>')+'</section>'}
 function render(){
   const g=$('grid');
   const {id:solo,tab}=route();
   let list=solo?projects.filter(p=>p.id===solo):projects.filter(p=>!isHidden(p));
   const fin=solo?[]:list.filter(gone);if(!solo&&!showDone)list=list.filter(p=>!gone(p));
-  $('doneBar').innerHTML=fin.length?'<button id="tgDone">'+(showDone?'Hide':'Show')+' '+fin.length+' completed</button>':'';
-  const sorted=[...list].sort((a,b)=>(!!b.waiting-!!a.waiting)||(isDone(a)-isDone(b))||String(a.name||a.id).localeCompare(String(b.name||b.id)));
+  $('doneBar').innerHTML=fin.length&&!(view==='today'&&!solo)?'<button id="tgDone">'+(showDone?'Hide':'Show')+' '+fin.length+' completed</button>':'';
+  const qq=query.trim().toLowerCase();if(!solo&&qq)list=list.filter(p=>[p.name,p.id,p.step,p.waiting,p.log,p.building,p.live,p.next].some(v=>String(v||'').toLowerCase().includes(qq)));
+  const sorted=[...list].sort((a,b)=>(!!b.waiting-!!a.waiting)||(!!pinned[b.id]-!!pinned[a.id])||(isDone(a)-isDone(b))||String(a.name||a.id).localeCompare(String(b.name||b.id)));
   $('back').classList.toggle('on',!!solo);
   const sp=solo&&projects.find(p=>p.id===solo);
   $('ptabs').innerHTML=sp?TABS.map(t=>'<button class="chip" role="tab" data-tab="'+t+'" aria-selected="'+(t===tab)+'">'+TABN[t]+(t==='reply'&&sp.waiting?' <b class="bl">●</b>':'')+'</button>').join(''):'';
   const paneOn=!!(sp&&tab!=='status');$('pane').classList.toggle('on',paneOn);$('decks').classList.toggle('off',paneOn);
   if(paneOn)pane(sp,tab);else if($('pane').__h){$('pane').__h='';$('pane').innerHTML=''}
   let fresh=null;const g2=$('grid2');g2.innerHTML='';$('deck1').classList.remove('on');$('deck2').classList.remove('on');
-  if(!sorted.length){g.innerHTML='<div class="empty">'+(solo?'No console named '+esc(solo)+' is reporting.':(feed.ok?'No operations reporting right now. A project shows up here when its Claude posts its first status.':'No reports to show until Fleet can reach your status feed.'))+'</div>'}
-  else{const v=solo?'consoles':view,make=v==='tiles'?tile:v==='list'?row:card,cls=n=>v==='tiles'?'tiles':v==='list'?'list':'grid'+(n===1?' one':'');
+  if(view==='today'&&!solo){const h=todayHTML();if(g.__h!==h){g.__h=h;g.className='grid tdy';g.innerHTML=h}}
+  else if(!sorted.length){g.__h='';g.innerHTML='<div class="empty">'+(solo?'No console named '+esc(solo)+' is reporting.':(feed.ok?'No operations reporting right now. A project shows up here when its Claude posts its first status.':'No reports to show until Fleet can reach your status feed.'))+'</div>'}
+  else{g.__h='';const v=solo?'consoles':view,make=v==='tiles'?tile:v==='list'?row:card,cls=n=>v==='tiles'?'tiles':v==='list'?'list':'grid'+(n===1?' one':'');
     // Claude Code sessions on the top deck, chats and Cowork projects on the one below (only split when both have some)
     const A=solo?sorted:sorted.filter(isCode),B=solo?[]:sorted.filter(p=>!isCode(p)),split=A.length&&B.length;
     const top=split||A.length?A:B;
@@ -342,6 +371,7 @@ function render(){
   hiddenBar();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
   const db=$('denseBtn');if(db){db.setAttribute('aria-pressed',String(dense));db.hidden=view!=='consoles'}
+  {const q=$('q');if(q)q.hidden=!(query||projects.filter(p=>!isHidden(p)).length>=6)||view==='today'||!!solo}
   $('ttl').textContent=wd('title');warpBtn.textContent=wd('power');labelCheck();$('backBtn').textContent='← '+wd('all');{const cb=document.querySelector('.tbar [data-view=consoles]');if(cb)cb.textContent=wd('cards')}$('deck1').querySelector('span').textContent=wd('deck1');$('deck2').querySelector('span').textContent=wd('deck2');
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const cl=el.querySelector('[data-crewl]');if(cl)requestAnimationFrame(()=>{cl.scrollTop=cl.scrollHeight;crewFade(cl)})});
   $('decks').querySelectorAll('.con').forEach(el=>{if(fresh&&!fresh.has(el))return;const p=projects.find(x=>x.id===el.dataset.id),L=el.querySelector('[data-log]');if(!L)return;
@@ -355,7 +385,7 @@ function render(){
     '<button class="ax" title="Dismiss this alert (it comes back if the request changes)" aria-label="Dismiss alert">✕</button></div>'}).join('')}else{al.classList.remove('on');al.innerHTML=''}
   w.forEach(p=>{if(isAcked(p))document.querySelectorAll('[data-id="'+CSS.escape(p.id)+'"].wait').forEach(e=>e.classList.add('ack'))});
   const st=sorted.filter(p=>linkState(p)!=='ok').length;
-  $('cnt').textContent=(solo?'Single console // ':'')+(sorted.length-sorted.filter(isDone).length)+' running'+(sorted.filter(isDone).length?' · '+sorted.filter(isDone).length+' finished':'')+' · '+(w.length?w.length+' need you':'none need you')+(st?' · '+st+' quiet':'');
+  $('cnt').textContent=(solo?'Single console // ':'')+(sorted.length-sorted.filter(isDone).length)+' running'+(sorted.filter(isDone).length?' · '+sorted.filter(isDone).length+' finished':'')+' · '+(w.length?w.length+' need you':'none need you')+(st?' · '+st+' quiet':'')+(sorted.filter(notAnswering).length?' · '+sorted.filter(notAnswering).length+' not answering':'')+(qq?' · showing '+sorted.length+' for “'+query.trim()+'”':'');
   document.title=(wa.length?'⏸ ':'')+'Fleet bridge status'+(build?' '+build.version+' (build '+build.build+')':'');
   tick()}
 
@@ -387,12 +417,16 @@ $('hidBar').addEventListener('click',async e=>{
   if(e.target.closest('[data-restore]')){delete dismissed[id];window.fleet.restore(id);render();return}
   if(e.target.closest('[data-remove]')){if(armed!==id){armed=id;hiddenBar();return}armed=null;e.target.textContent='Removing…';const r=await window.fleet.removeProject(id);if(!r.ok)$('note').textContent='Could not remove '+id+': '+r.error;}
 });
+$('grid').addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(t&&$('grid').classList.contains('tdy'))go(t.dataset.go)});
+$('q').addEventListener('input',e=>{query=e.target.value;render()});
+$('q').addEventListener('keydown',e=>{if(e.key==='Escape'){query='';e.target.value='';render()}});
 $('backBtn').addEventListener('click',()=>{window.history.replaceState(null,'',location.pathname+location.search);render()});
 $('decks').addEventListener('click',e=>{
   const card=e.target.closest('[data-id]');if(!card)return;const id=card.dataset.id,p=projects.find(q=>q.id===id);if(!p)return;const solo=route().id===id;
   if(e.target.closest('[data-reply]')){go(id,'reply');return}
   if(e.target.closest('[data-check]')){const b=e.target.closest('[data-check]');b.disabled=true;b.textContent='Asking…';window.fleet.checkIn([id]).then(r=>{if(!r.ok){b.disabled=false;b.textContent='Not sent: try again';b.title=r.error||''}}).catch(()=>{b.disabled=false;b.textContent='Not sent: try again'});return}
-  if(e.target.closest('[data-wake]')){try{navigator.clipboard.writeText('p')}catch{}window.fleet.openChat(id);return}
+  if(e.target.closest('[data-wake]')){try{navigator.clipboard.writeText(e.target.closest('[data-wake]').dataset.wake||'p')}catch{}window.fleet.openChat(id);return}
+  if(e.target.closest('[data-pin]')){window.fleet.pin(id,!pinned[id]);return}
   if(e.target.closest('[data-x]')){window.fleet.dismiss(id,p.updated||'');dismissed[id]=String(p.updated||'');if(solo)window.history.replaceState(null,'',location.pathname);render();return}
   if(e.target.closest('[data-solo]')){go(id);return}
   if(e.target.closest('[data-more]')){sized[id]=isMini(p)?'full':'mini';render();return}
@@ -515,10 +549,11 @@ function showNote(){const n=$('note');
   if(!feed.ok){const h='<b>Fleet cannot see your projects right now.</b> <span>'+esc(feed.error||'Link down.')+(feed.at?' Showing the last reports, from '+esc(hm(new Date(feed.at)))+'.':'')+'</span><span class="nb"><button class="chip go" data-opts>Open Options</button><button class="chip" data-retry>Try again</button></span>';
     if(n.__h!==h){n.__h=h;n.className='down';n.innerHTML=h;n.querySelector('[data-opts]').onclick=()=>window.fleet.openOptions();n.querySelector('[data-retry]').onclick=()=>window.fleet.refresh()}return}
   n.__h='';n.className=feed.warn?'warn':'';n.textContent=feed.warn?'GitHub feed: '+feed.warn+' Showing Drive reports only.':''}
-window.fleet.onStatus(({projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
+window.fleet.onStatus(({pinned:pn,summary:sm,projects:list,feed:f,settings:st,dismissed:dm,marked:mk,acked:ak,build:bd,snoozed:sz,replies:rp,history:hs,update:up,power:pw,powerHint:ph,justUpdated:ju})=>{
   if(sz)snoozed={...sz};if(rp)replies=rp;if(hs)history=hs;update=up||null;showUpdate();power=pw||null;powerHint=ph||null;showPower();justUpdated=ju||null;sound=!st||st.sound!==false;showUpdate();muteBtn.textContent=sound?'Sound on':'Sound off';muteBtn.setAttribute('aria-pressed',String(!sound));
   projects=list||[];feed=f||feed;
   if(st){STALE_MIN=st.staleMinutes;DOWN_MIN=st.downMinutes;FADE_MIN=st.fadeMinutes;view=st.view||'consoles';theme=st.theme||'bridge';color=st.color||'';dense=st.dense===true;document.documentElement.dataset.color=color;motion=st.motion!==false;document.documentElement.dataset.theme=theme;document.documentElement.dataset.color=color;carRGB=(getComputedStyle(document.documentElement).getPropertyValue('--carrgb')||'255 45 45').trim()||'255 45 45';document.documentElement.dataset.motion=motion?'on':'off'}
+  pinned=pn||{};summary=sm||null;
   if(dm)dismissed={...dm};if(mk)marked={...mk};if(ak)acked={...ak};if(bd){build=bd;$('bld').textContent='v'+bd.version+' · build '+bd.build}
   showNote();
   if(window.FleetGames)window.FleetGames.watch(projects.filter(p=>isWait(p)&&!isAcked(p)&&!isSnoozed(p)).map(p=>({id:p.id,name:p.name,waiting:String(p.waiting)})));

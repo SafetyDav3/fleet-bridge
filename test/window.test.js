@@ -88,6 +88,50 @@ async function run() {
     await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 1100));
     check(/Warp core/.test(await words()) && /Stardate/.test(await words()), 'the bridge keeps its warp core and stardate');
   }
+  { // 2.10.0: pins, Not answering, notes a Claude never read, Today, search
+    const P = (extra) => js(`window.__push(${JSON.stringify({ ...payload, ...extra })})`).then(() => new Promise(r => setTimeout(r, 250)));
+    await P({});
+    await js(`document.querySelector('[data-id="stale"] [data-pin]').click()`);
+    check(JSON.stringify(await js('window.__pinned')) === '["stale",true]', 'the star pins a console');
+    await P({ pinned: { stale: true } });
+    const order = await js(`[...document.querySelectorAll('#grid2 > .con')].map(c => c.dataset.id).join(',')`);
+    const waits = await js(`[...document.querySelectorAll('#grid2 > .con.wait')].length`);
+    check(order.split(',')[waits] === 'stale' && await js(`document.querySelector('[data-id="stale"] [data-pin]').getAttribute('aria-pressed')`) === 'true', 'a pinned console sits right under the ones waiting on you (' + order + ')');
+    await P({ replies: { stale: [{ text: 'Fleet check-in', at: iso(10), ping: true }] } });
+    check(/NO ANSWER/.test(await js(`document.querySelector('[data-id="stale"] [data-d="link"]').textContent`)) && /1 not answering/.test(await js(`document.getElementById('cnt').textContent`)), 'asked 10 min ago with no report since: Not answering, on the console and in the count');
+    await P({ replies: { long: [{ text: 'Please also check phones', at: iso(30) }] } });
+    check(/has not read it/.test(await js(`(document.querySelector('[data-id="long"] .nr')||{}).textContent||''`)) && await js(`document.querySelector('[data-id="long"] .nr [data-wake]').dataset.wake`) === '/fleet', 'a Claude that posts but never reads its notes is flagged, with /fleet ready to paste');
+    await P({ projects: projects.map(p => p.id === 'long' ? { ...p, reply_seen: iso(29) } : p), replies: { long: [{ text: 'Please also check phones', at: iso(30) }] } });
+    check(!(await js(`!!document.querySelector('[data-id="long"] .nr')`)), 'once it has read the note, the flag goes');
+    // Today
+    const H = { long: [{ at: iso(50), step: 'Building', pct: 40, waiting: '', live: '1.2' }, { at: iso(20), step: 'Testing', pct: 60, waiting: 'Approve?', live: '1.2' }, { at: iso(5), step: 'Released', pct: 100, waiting: '', live: '1.3', done: true }] };
+    await P({ history: H, replies: { long: [{ text: 'Yes, ship it', at: iso(15) }] }, summary: { at: iso(1), text: 's' } });
+    await js(`document.querySelector('[data-view=today]').click()`); await new Promise(r => setTimeout(r, 300));
+    const tl = await js(`[...document.querySelectorAll('.tlog li')].map(l => l.innerText.replace(/\\s+/g, ' ')).join(' || ')`);
+    check(/Finished/.test(tl) && /Live: 1\.3/.test(tl) && /Asked you: Approve\?/.test(tl) && /You: Yes, ship it/.test(tl) && /Building/.test(tl), 'Today lists reports, finishes, releases, questions and your answers (' + tl.slice(0, 200) + ')');
+    check(!(await js(`document.getElementById('doneBar').textContent`)), 'Today has no Show completed button');
+    check(/Daily summary sent at/.test(await js(`document.querySelector('.tlast').textContent`)), 'Today shows when the daily summary went out');
+    await js(`document.querySelector('.tlog li').click()`); await new Promise(r => setTimeout(r, 200));
+    check((await js('location.hash')).startsWith('#long'), 'a line in Today opens that project');
+    await js(`document.getElementById('backBtn').click()`); await js(`document.querySelector('[data-view=consoles]').click()`); await new Promise(r => setTimeout(r, 200));
+    // search: only offered once there are six or more projects
+    check(await js(`document.getElementById('q').hidden`), 'four projects: no search box');
+    const many = [...projects, ...[1, 2, 3].map(i => ({ id: 'more' + i, name: 'Extra ' + i, step: 'Working', updated: iso(1), pct: 10 }))];
+    await P({ projects: many });
+    check(!(await js(`document.getElementById('q').hidden`)), 'seven projects: the search box shows');
+    await js(`const q=document.getElementById('q');q.value='extra 2';q.dispatchEvent(new Event('input'))`); await new Promise(r => setTimeout(r, 200));
+    check(await js(`[...document.querySelectorAll('#decks .con')].map(c=>c.dataset.id).join()`) === 'more2', 'typing filters the consoles');
+    await js(`document.getElementById('q').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await new Promise(r => setTimeout(r, 200));
+    check(await js(`document.querySelectorAll('#decks .con').length`) > 1, 'Esc clears the search');
+    await P({});
+  }
+  { // List view: a waiting row keeps its Reply and close buttons inside the row, on one line (2.10.0)
+    await js(`window.__push(${JSON.stringify({ ...payload, settings: { ...payload.settings, view: 'list' } })})`); await new Promise(r => setTimeout(r, 300));
+    const out = await js(`[...document.querySelectorAll('.row')].flatMap(r => { const R = r.getBoundingClientRect(); return [...r.querySelectorAll('button')].filter(b => { const B = b.getBoundingClientRect(); return B.right > R.right + 1 || B.bottom > R.bottom + 1; }).map(b => r.dataset.id + ':' + b.textContent); }).join(',')`);
+    const oneLine = await js(`(() => { const r = document.querySelector('.row.wait'); if (!r) return 'no waiting row'; const a = r.querySelector('[data-reply]').getBoundingClientRect(), x = r.querySelector('[data-x]').getBoundingClientRect(); return Math.abs((a.top + a.bottom) / 2 - (x.top + x.bottom) / 2) < 4 ? 'ok' : 'two lines'; })()`);
+    check(!out && oneLine === 'ok', 'list rows keep their buttons inside, on one line (' + (out || oneLine) + ')');
+    await js(`window.__push(${JSON.stringify(payload)})`); await new Promise(r => setTimeout(r, 300));
+  }
   { // radar contacts light up as the sweep crosses them, then fade: brightness follows how long ago the sweep passed
     const crew = Array.from({ length: 10 }, (_, i) => ({ name: 'Helper ' + i, state: 'active' }));
     await js(`window.__push(${JSON.stringify({ ...payload, projects: [{ id: 'radar', name: 'Radar', step: 'x', pct: 50, updated: new Date().toISOString(), workers: crew }], settings: { ...payload.settings, motion: true } })})`);

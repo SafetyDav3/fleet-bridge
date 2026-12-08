@@ -33,6 +33,8 @@ const DEFAULTS = {
   phoneUrl: 'https://safetydav3.github.io/fleet-bridge/',   // the phone app (docs/ in this repo, on GitHub Pages)
   checkUpdates: true,   // look for a newer installer in the repo's releases
   autoCheck: true,      // ask a project's Claude once for a fresh status when the project goes stale
+  summaryOn: true,      // a short summary of the day at summaryAt: what finished, what waits on you, what is still at work
+  summaryAt: '17:00',
   openChatIn: 'app',    // 'app' = the Claude desktop app when it is installed, 'browser' = the default browser
   pollSeconds: 20,
   staleMinutes: 45,
@@ -60,6 +62,9 @@ let bounds = null;    // the main window's last size and position
 let power = null;     // { until, since, source }: Claude usage ran out; the fleet holds until `until` (ms)
 let powerHintSeen = ''; // the quiet spell the user already answered "not now" to
 let marked = {};      // id -> the `updated` value you marked complete on this PC; a newer report clears it
+let pinned = {};      // id -> true: kept at the top, under anything waiting on you
+let summarySent = ''; // the day (YYYY-MM-DD, local) the daily summary last went out
+let summary = null;   // { day, at, text, finished, waiting, running }: the last summary, shown in the Today view
 let dismissed = {};   // id -> the `updated` value that was dismissed; shows again on a newer report
 let BUILD = { version: '', build: 'dev', commit: '', date: '' };
 
@@ -87,13 +92,15 @@ function loadSettings() {
   try { raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch {}
   dismissed = raw.dismissed && typeof raw.dismissed === 'object' ? raw.dismissed : {};
   marked = raw.marked && typeof raw.marked === 'object' ? raw.marked : {};
+  pinned = raw.pinned && typeof raw.pinned === 'object' ? raw.pinned : {};
+  summarySent = String(raw.summarySent || ''); summary = raw.summary && typeof raw.summary === 'object' ? raw.summary : null;
   acked = raw.acked && typeof raw.acked === 'object' ? raw.acked : {};
   snoozed = raw.snoozed && typeof raw.snoozed === 'object' ? raw.snoozed : {};
   replies = raw.replies && typeof raw.replies === 'object' ? raw.replies : {};
   bounds = raw.bounds && typeof raw.bounds === 'object' ? raw.bounds : null;
   power = raw.power && Number(raw.power.until) > Date.now() ? raw.power : null;
   powerHintSeen = String(raw.powerHintSeen || '');
-  delete raw.dismissed; delete raw.marked; delete raw.replies; delete raw.acked; delete raw.snoozed; delete raw.bounds; delete raw.power; delete raw.powerHintSeen;
+  delete raw.dismissed; delete raw.marked; delete raw.pinned; delete raw.summarySent; delete raw.summary; delete raw.replies; delete raw.acked; delete raw.snoozed; delete raw.bounds; delete raw.power; delete raw.powerHintSeen;
   try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')) || {}; } catch { history = {}; }
   settings = fixTheme({ ...DEFAULTS, ...raw });
   if (!SOUNDS.includes(settings.soundName)) settings.soundName = DEFAULTS.soundName;
@@ -109,7 +116,7 @@ function writeSafe(file, text) {
   catch { try { fs.unlinkSync(tmp); } catch {} fs.writeFileSync(file, text); }   // a locked file (antivirus): write in place
 }
 function saveSettings() {
-  writeSafe(settingsFile(), JSON.stringify({ ...settings, dismissed, marked, acked, snoozed, replies, bounds, power, powerHintSeen }, null, 2));
+  writeSafe(settingsFile(), JSON.stringify({ ...settings, dismissed, marked, pinned, acked, snoozed, replies, bounds, power, powerHintSeen, summarySent, summary }, null, 2));
 }
 const historyFile = () => path.join(app.getPath('userData'), 'history.json');
 let historyTimer = null;
@@ -120,8 +127,8 @@ function recordHistory() {
     const h = history[p.id] || (history[p.id] = []), last = h[h.length - 1];
     if (!p.updated || (last && last.at === p.updated)) continue;
     h.push({ at: p.updated, step: String(p.step || '').slice(0, 160), pct: p.pct == null ? null : Number(p.pct) || 0,
-      waiting: String(p.waiting || '').slice(0, 160), live: String(p.live || '').slice(0, 60) });
-    if (h.length > 20) h.splice(0, h.length - 20);
+      waiting: String(p.waiting || '').slice(0, 160), live: String(p.live || '').slice(0, 60), ...(p.done === true ? { done: true } : {}) });
+    if (h.length > 80) h.splice(0, h.length - 80);   // enough for a busy day in the Today view, still a few KB
     changed = true;
   }
   for (const id of Object.keys(history)) if (!projects.some(p => p.id === id) && !(history[id] || []).some(e => Date.now() - Date.parse(e.at) < 7 * 864e5)) { delete history[id]; changed = true; }
@@ -302,7 +309,7 @@ async function pollOnce() {
   projects = Object.values(merged);
   const ok = !!gh || !!dr.dir;
   feed = { ok, at: ok ? Date.now() : feed.at, error: ok ? '' : (ghErr || drErr || 'No status source found.'),
-    warn: ok && !gh && ghErr ? ghErr : '',
+    warn: ok && !gh && ghErr && String(settings.repo || '').trim() ? ghErr : '',   // Drive only on purpose (no repo set) is not a problem
     sources: { github: gh ? 'ok' : ghErr, drive: dr.dir ? dr.dir : (drErr || 'Drive folder "Fleet status" not found on this PC') } };
   // Tidy up closed alerts and marks only once GitHub has answered: right after a start the network may not be up yet,
   // and pruning against the Drive projects alone would forget everything you closed on the GitHub ones.
@@ -310,6 +317,7 @@ async function pollOnce() {
   if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); checkForUpdate().catch(() => {}); }
   sendStatus();
   if (ok) autoCheckIn().catch(() => {});
+  if (ok) { try { maybeSummary(); } catch {} }
 }
 function restartPolling() {
   clearInterval(pollTimer);
@@ -367,7 +375,7 @@ function sendStatus(force) {
   const now = Date.now();
   const powerHint = powerState(now);
   for (const id of Object.keys(snoozed)) if (snoozed[id].until <= now) delete snoozed[id];
-  const payload = { projects, feed, settings, dismissed, marked, acked, snoozed, replies, history, update, power, powerHint, justUpdated, build: BUILD };
+  const payload = { projects, feed, settings, dismissed, marked, pinned, acked, snoozed, replies, history, update, power, powerHint, justUpdated, summary, build: BUILD };
   // Only send when something changed: a redraw throws away focus and any click that is half-way through.
   const sig = JSON.stringify({ ...payload, feed: { ...feed, at: feed.ok ? 0 : feed.at } });   // the poll time alone is not a change
   if (win && !win.isDestroyed() && (force || sig !== lastSent)) { lastSent = sig; win.webContents.send('status', payload); }
@@ -603,7 +611,7 @@ ipcHandle('get-settings', () => ({ settings, themes: THEMES, defaults: DEFAULTS,
 ipcHandle('set-settings', (_e, s) => {
   const clean = {};
   for (const k of Object.keys(DEFAULTS)) if (k in s) clean[k] = typeof DEFAULTS[k] === 'number' ? (ZERO_OK.includes(k) && Number.isFinite(Number(s[k])) && String(s[k]).trim() !== '' ? Number(s[k]) : Number(s[k]) || DEFAULTS[k]) : typeof DEFAULTS[k] === 'boolean' ? !!s[k] : String(s[k]).trim() || DEFAULTS[k];
-  if (!['consoles', 'tiles', 'list'].includes(clean.view)) delete clean.view;
+  if (!['consoles', 'tiles', 'list', 'today'].includes(clean.view)) delete clean.view;
   if (!SOUNDS.includes(clean.soundName)) delete clean.soundName;
   if ('openChatIn' in clean && !['app', 'browser'].includes(clean.openChatIn)) delete clean.openChatIn;
   if ('pushOpens' in clean && !['phone', 'chat'].includes(clean.pushOpens)) delete clean.pushOpens;
@@ -611,7 +619,7 @@ ipcHandle('set-settings', (_e, s) => {
   if ('volume' in clean) clean.volume = Math.max(0, Math.min(100, Math.round(clean.volume)));
   if ('remindMinutes' in clean) clean.remindMinutes = Math.max(0, Math.min(240, Math.round(clean.remindMinutes)));
   if ('pushAfterMinutes' in clean) clean.pushAfterMinutes = Math.max(1, Math.min(240, Math.round(clean.pushAfterMinutes)));
-  for (const k of ['quietFrom', 'quietTo']) if (k in clean && !isClock(clean[k])) delete clean[k];
+  for (const k of ['quietFrom', 'quietTo', 'summaryAt']) if (k in clean && !isClock(clean[k])) delete clean[k];
   if ('pushTopic' in clean && clean.pushTopic && !/^[A-Za-z0-9_-]{6,64}$/.test(clean.pushTopic)) delete clean.pushTopic;
   if ('pushServer' in clean && !/^https:\/\/[^/\s]+$/.test(clean.pushServer)) delete clean.pushServer;
   settings = fixTheme({ ...settings, ...clean });
@@ -622,11 +630,12 @@ ipcOn('open-options', openOptions);
 ipcOn('ack', (_e, id, text) => { if (id) acked[String(id)] = String(text || ''); else for (const p of projects.filter(isWaiting)) acked[p.id] = String(p.waiting); saveSettings(); sendStatus(); });
 ipcOn('dismiss', (_e, id, updated) => { dismissed[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
 ipcOn('mark-done', (_e, id, updated) => { if (updated === null) delete marked[String(id)]; else marked[String(id)] = String(updated || ''); saveSettings(); sendStatus(); });
+ipcOn('pin', (_e, id, on) => { id = String(id || ''); if (!id) return; if (on) pinned[id] = true; else delete pinned[id]; saveSettings(); sendStatus(); });
 ipcOn('restore', (_e, id) => { if (id) delete dismissed[String(id)]; else dismissed = {}; saveSettings(); sendStatus(); });
 ipcOn('set-view', (_e, patch) => {
   if (patch && THEMES[patch.theme] && patch.theme !== settings.theme) { settings.theme = patch.theme; settings.color = THEMES[patch.theme].includes(patch.color) ? patch.color : THEMES[patch.theme][0]; }
   else if (patch && THEMES[settings.theme].includes(patch.color)) settings.color = patch.color;
-  if (patch && ['consoles', 'tiles', 'list'].includes(patch.view)) settings.view = patch.view;
+  if (patch && ['consoles', 'tiles', 'list', 'today'].includes(patch.view)) settings.view = patch.view;
   if (patch && typeof patch.motion === 'boolean') settings.motion = patch.motion;
   if (patch && typeof patch.dense === 'boolean') settings.dense = patch.dense;
   saveSettings(); sendStatus();
@@ -674,6 +683,37 @@ function saveReplyDrive(dir, p, msg) {
   writeSafe(file, JSON.stringify(rec, null, 2));
   return rec;
 }
+// ---------- the daily summary ----------
+// Once a day at summaryAt (local time): what finished today, what waits on you, what is still at work. A Windows
+// notification, a phone push when phone alerts are set up, and the Today view keeps it. Worked out from the reports
+// Fleet already holds; nothing is sent anywhere else.
+const dayOf = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const nameOf = p => String(p.name || p.id);
+function buildSummary(now = Date.now()) {
+  const day = dayOf(now), today = t => dayOf(Date.parse(t) || 0) === day;
+  const finished = projects.filter(p => (p.done === true || marked[p.id] === String(p.updated)) && today(p.updated)).map(nameOf);
+  const waiting = projects.filter(p => isWaiting(p) && p.done !== true).map(nameOf);
+  const running = projects.filter(p => p.done !== true && !isWaiting(p) && today(p.updated)).map(nameOf);
+  const quiet = running.filter(n => { const p = projects.find(x => nameOf(x) === n); return isStale(p, now); });
+  const list = a => a.length > 4 ? a.slice(0, 4).join(', ') + ' and ' + (a.length - 4) + ' more' : a.join(', ');
+  const parts = [];
+  if (finished.length) parts.push(finished.length + ' finished: ' + list(finished) + '.');
+  if (waiting.length) parts.push(waiting.length + ' waiting on you: ' + list(waiting) + '.');
+  if (running.length) parts.push(running.length + ' still at work' + (quiet.length ? ' (' + quiet.length + ' quiet)' : '') + ': ' + list(running) + '.');
+  return { day, at: new Date(now).toISOString(), text: parts.join(' ') || 'Nothing reported today.', finished, waiting, running, quiet };
+}
+function maybeSummary(now = Date.now()) {
+  if (!settings.summaryOn || !isClock(settings.summaryAt) || summarySent === dayOf(now)) return null;
+  const [h, m] = settings.summaryAt.split(':').map(Number), d = new Date(now);
+  if (d.getHours() * 60 + d.getMinutes() < h * 60 + m) return null;
+  summary = buildSummary(now); summarySent = summary.day; saveSettings();
+  notify('Fleet: your day', summary.text);
+  if (settings.pushTopic) pushToPhone({ id: 'summary', title: 'Fleet: your day', body: summary.text, link: /^https:\/\/[^\s]+\/$/.test(String(settings.phoneUrl)) ? settings.phoneUrl : DEFAULTS.phoneUrl }).catch(() => {});
+  sendStatus();
+  return summary;
+}
+ipcHandle('summary-now', () => { summary = buildSummary(); saveSettings(); sendStatus(); return summary; });
+
 // ---------- check in: ask a quiet project's Claude for a fresh status ----------
 // A check-in is a reply like any other, so a Claude that is still working (it reads its reply file before every
 // post) or listening (its booked check-ins read it) answers with a status post. A session that has stopped cannot

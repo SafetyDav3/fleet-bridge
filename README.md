@@ -18,18 +18,25 @@ No need to go back into the chat.
   read. For a plain chat that cannot check, Fleet copies your message and opens the chat in the Claude app to paste.
 - **Alerts** with soft console tones, reminders, snooze, quiet hours and optional phone push through
   [ntfy](https://ntfy.sh). A click on an alert opens that chat, in the Claude desktop app when it is installed.
-- **Two decks:** Claude Code sessions on top, chats and other projects below.
-- **Out of usage?** "Warp core" counts down to when your Claude usage comes back and tells you when it does.
+- **Two decks:** Claude Code sessions on top, chats and other projects below. **Pin** (★) the ones you care about:
+  they stay at the top, under anything waiting on you. A **search box** shows once you have six or more projects.
+- **Check in:** one button asks every quiet project's Claude for a fresh status, and Fleet asks by itself once a project
+  goes stale. A console that does not answer says **Not answering** and offers its chat; one whose Claude posts but
+  never reads your notes is flagged, with /fleet ready to paste.
+- **Today:** everything from today across all projects, newest first (reports, finishes, releases, questions, your
+  answers), under a count of what finished, what waits on you and what is at work. A **daily summary** goes out at
+  5 PM (Options) as a notification, and to your phone when phone alerts are on.
+- **Out of usage?** The usage button (Warp core on the bridge) counts down to when your Claude usage comes back and tells you when it does.
 - **Five themes, each its own layout** (Options, and they change as you click): **Bridge**, a starship's LCARS bridge
   (Classic, Deep space, Red alert, Daylight; the default); **Cockpit**, a supercar's instrument cluster with a gauge,
   shift lights and warning lamps on a HUD (Rosso, Racing blue, Green, Amber); **Mission Control**, a 1960s
   flight-control terminal (Green, Amber, White); **Shop Floor**, an andon board you read across the room (Dark, Light);
   **Minimal**, plain cards (Dark, Light).
-- **Views:** Consoles, Tiles, List, and **Compact**: one line per console, More opens one. Full screen with F11.
+- **Views:** Consoles, Tiles, List, Today, and **Compact**: one line per console, More opens one. Full screen with F11.
 - **Waiting games**, while Claude works: First Week at Gerarden (a top-down RPG: the new hire's week in the real shop), GFD (open world: drive anything, missions from the crew, the sheriff on your tail), Steel Toe Sam (a platformer: run to the punch clock), Forklift Crossing
   (drive the pallet to the dock), Flappy Gusset, Inbox Asteroids, Backlog Breaker and Night Shift Pinball. Originals,
   with jokes, and each game's keys shown under it. A game pauses the moment a project needs you, with Answer now.
-- **Light:** no frameworks, built-in fonts, decoration only while the window is in front, nothing sent anywhere
+- **Light:** no frameworks, built-in fonts, decoration only while the window is on screen, no blinking, nothing sent anywhere
   except the GitHub/ntfy requests you set up.
 - **Updates itself** from this repo's releases (no sign-in needed).
 
@@ -151,6 +158,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.10.0**: Pins, Today, search and a daily summary. Not answering and unread-notes flags. List view keeps its buttons inside the row.
 - **2.9.5**: Check now (look for new reports and a new Fleet) is at the top of Options.
 - **2.9.4**: Radar contacts work like a real radar: each helper lights up as the sweep crosses it, then fades until the next pass.
 - **2.9.3**: No more blinking. Every light, cursor and alarm holds steady; the radar, starfield and road still move.
