@@ -1,6 +1,6 @@
 // Fleet bridge status: the Options window.
 {
-const keys=['summaryOn','summaryAt','autoCheck','theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
+const keys=['phoneCopy','summaryOn','summaryAt','autoCheck','theme','color','view','motion','startWithWindows','startHidden','alwaysOnTop','notifications','sound','soundName','volume','remindMinutes','quietOn','quietFrom','quietTo','doneChime','pushTopic','pushAfterMinutes','pushDetail','pushOpens','pushServer','checkUpdates','openChatIn','pollSeconds','staleMinutes','downMinutes','fadeMinutes','repo','driveFolder'];
 const el=id=>document.getElementById(id);
 const COLOR_NAMES={classic:'Classic',deep:'Deep space',redalert:'Red alert',daylight:'Daylight',rosso:'Rosso red',blue:'Racing blue',green:'Green',amber:'Amber',white:'White',dark:'Dark',light:'Light'};
 let THEMES={};

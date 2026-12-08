@@ -26,7 +26,7 @@ const electron = {
 const load = Module._load;
 Module._load = (r, ...a) => (r === 'electron' ? electron : load(r, ...a));
 const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8') +
-  '\nmodule.exports = { mirror, mergeReplyLocal, LINK_STATUS, LINK_REPLIES, setApi: f => { api = f; }, ghCache: () => ghCache, maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
+  '\nmodule.exports = { ghDue, setLastGh: t => { lastGh = t; }, mirror, mergeReplyLocal, LINK_STATUS, LINK_REPLIES, setApi: f => { api = f; }, ghCache: () => ghCache, maybeSummary, autoCheckIn, replies: () => replies, sendStatus, set: (p, f) => { projects = p; feed = f; }, settings: () => settings, ack: (id, t) => { acked[id] = t; }, snooze: (id, t, until) => { snoozed[id] = { text: t, until }; }, inQuiet, appLink, power: () => power, powerHint: () => powerState(Date.now()), setPower: p => { power = p; } };';
 const m = new Module(path.join(ROOT, 'main.js'));
 m.filename = m.id; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, m.filename);
 const M = m.exports;
@@ -173,6 +173,19 @@ passed++;
     assert.ok(!M.mergeReplyLocal('bench', { messages: [{ text: 'From the phone', at }] }), 'and only once');
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(M.LINK_REPLIES, 'bench.json'), 'utf8')).messages.length, 1, 'one message on file');
     S.repo = keepRepo; passed++;
+  }
+  { // GitHub only when something needs it: every 5 min when all work posts through Fleet Link, every poll otherwise
+    const now = Date.now(), ago = m => new Date(now - m * 60000).toISOString(), S = M.settings();
+    M.setLastGh(now - 60000);
+    M.set([{ id: 'a', name: 'A', updated: ago(1), _local: '/x/a.json' }, { id: 'b', name: 'B', updated: ago(300), step: 'old' }], { ok: true, at: now });
+    assert.strictEqual(M.ghDue(now), false, 'all current work on Fleet Link: no GitHub this poll');
+    assert.strictEqual(M.ghDue(now + 5 * 60000), true, 'but still every 5 minutes');
+    M.set([{ id: 'a', name: 'A', updated: ago(1), _local: '/x/a.json' }, { id: 'c', name: 'C', updated: ago(3) }], { ok: true, at: now });
+    assert.strictEqual(M.ghDue(now), true, 'a session posting through GitHub: every poll');
+    S.phoneCopy = true; M.set([{ id: 'a', name: 'A', updated: ago(1), _local: '/x/a.json', waiting: 'Pick one' }], { ok: true, at: now });
+    assert.strictEqual(M.ghDue(now), true, 'a Fleet Link project waiting on you: watch for a phone answer');
+    S.phoneCopy = false; assert.strictEqual(M.ghDue(now), false, 'with the phone copy off, not even then');
+    S.phoneCopy = true; passed++;
   }
   const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'win32' });
   const chat = 'https://claude.ai/code/session_abc';

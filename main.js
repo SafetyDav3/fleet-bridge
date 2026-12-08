@@ -33,6 +33,7 @@ const DEFAULTS = {
   phoneUrl: 'https://safetydav3.github.io/fleet-bridge/',   // the phone app (docs/ in this repo, on GitHub Pages)
   checkUpdates: true,   // look for a newer installer in the repo's releases
   autoCheck: true,      // ask a project's Claude once for a fresh status when the project goes stale
+  phoneCopy: true,      // copy Fleet Link posts to the status repo so the phone app sees them
   summaryOn: true,      // a short summary of the day at summaryAt: what finished, what waits on you, what is still at work
   summaryAt: '17:00',
   openChatIn: 'app',    // 'app' = the Claude desktop app when it is installed, 'browser' = the default browser
@@ -300,7 +301,7 @@ function mergeDocs(list) {
 // every 20 s, and only when what the phone would see has changed.
 const MIRROR_KEYS = ['updated', 'reply_seen', 'listening', 'next_check', 'waiting', 'done'];
 let mirrorTimer = null, mirrorBusy = false, mirrored = {};
-function mirrorSoon() { if (!/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) return; clearTimeout(mirrorTimer); mirrorTimer = setTimeout(() => mirror().catch(() => {}), 20000); }
+function mirrorSoon() { if (!settings.phoneCopy || !/^[\w.-]+\/[\w.-]+$/.test(String(settings.repo || ''))) return; clearTimeout(mirrorTimer); mirrorTimer = setTimeout(() => mirror().catch(() => {}), 20000); }
 async function mirror() {
   if (mirrorBusy) return mirrorSoon(); mirrorBusy = true;
   try {
@@ -385,9 +386,20 @@ function poll() {
   pollP = pollOnce().finally(() => { polling = false; pollP = null; });
   return pollP;
 }
+// GitHub is only needed for sessions that post there, and for the phone. When every project still at work posts through
+// Fleet Link, Fleet looks at GitHub every 5 minutes instead of every 20 seconds (nothing goes online for local posts).
+let lastGh = 0, forceGh = false;
+function ghDue(now = Date.now()) {
+  if (forceGh || !lastGh || now - lastGh >= 5 * 60000) return true;
+  const recent = p => p.done !== true && now - stamp(p) < 2 * 36e5;
+  if (projects.some(p => recent(p) && !p._local)) return true;                          // a session posting through GitHub or Drive
+  if (settings.phoneCopy && projects.some(p => p._local && recent(p) && isWaiting(p))) return true;   // its answer may come from the phone
+  return false;
+}
 async function pollOnce() {
   let gh = null, ghErr = '', dr = { dir: '', docs: [] }, drErr = '';
-  try { gh = await githubDocs(); } catch (e) {
+  const useGh = ghDue(); forceGh = false;
+  if (useGh) try { gh = await githubDocs(); lastGh = Date.now(); } catch (e) {
     const msg = String(e.message || e);
     ghErr = /ENOENT|not recognized|not found/i.test(msg) && !/HTTP/.test(msg)
       ? 'GitHub sign-in not found on this PC (GitHub CLI missing).' : /auth login|not logged/i.test(msg) ? 'Not signed in to GitHub on this PC.' : 'Cannot reach the status repo: ' + msg;
@@ -395,7 +407,7 @@ async function pollOnce() {
   try { dr = driveDocs(); } catch (e) { drErr = 'Cannot read the Drive folder: ' + String(e.message || e); }
   lastDrive = dr.docs; watchLink();
   projects = mergeDocs([...localDocs(), ...(gh || ghCache), ...dr.docs]);
-  const ok = !!gh || !!dr.dir || projects.some(p => p._local);
+  const ok = !!gh || (!useGh && lastGh > 0 && !!ghCache.length) || !!dr.dir || projects.some(p => p._local);
   feed = { ok, at: ok ? Date.now() : feed.at, error: ok ? '' : (ghErr || drErr || 'No status source found.'),
     warn: ok && !gh && ghErr && String(settings.repo || '').trim() ? ghErr : '',   // Drive only on purpose (no repo set) is not a problem
     sources: { github: gh ? 'ok' : ghErr, drive: dr.dir ? dr.dir : (drErr || 'Drive folder "Fleet status" not found on this PC') } };
@@ -742,7 +754,7 @@ ipcHandle('remove-project', async (_e, id) => {
 // Refresh: check both feeds and for an update now, and say what came of it (the window shows it on the button).
 ipcHandle('refresh', async () => {
   const before = new Map(projects.map(p => [p.id, String(p.updated)]));
-  lastUpdateCheck = 0;
+  lastUpdateCheck = 0; forceGh = true;
   await poll();
   if (updateP) { await updateP; updateP = null; }   // Check now said "Up to date" while the update check was still on its way (2.11.0)
   const changed = projects.filter(p => before.get(p.id) !== String(p.updated)).length;

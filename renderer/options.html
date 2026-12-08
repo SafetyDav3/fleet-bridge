@@ -85,6 +85,8 @@ button.q{background:transparent;color:#ff8a80;border:1px solid #ff8a80}
   <label class="row"><span>Tapping a phone alert opens<small>The Fleet phone app at that project, or the chat in Claude</small></span><span class="chips" id="pushOpens"><button type="button" data-v="phone">Fleet phone app</button><button type="button" data-v="chat">The chat</button></span></label>
   <label class="row"><span>ntfy server<small>Leave as is unless you run your own</small></span><input type="text" id="pushServer"></label>
   <div class="ft" style="margin-top:4px;justify-content:flex-end"><span id="pushMsg" style="color:var(--mut);font-size:13px;margin-right:auto"></span><button type="button" class="q" id="testPush" style="color:var(--sk);border-color:var(--sk)">Send a test</button></div>
+  <h2>Fleet Link</h2>
+  <label class="row"><span>Copy to the phone<small>Fleet Link posts stay on this PC. With this on, Fleet also copies them to GitHub so the phone app sees them. Off: nothing about them goes online.</small></span><input type="checkbox" id="phoneCopy"></label>
   <h2>Daily summary</h2>
   <label class="row"><span>A summary of your day<small>What finished, what waits on you and what is still at work: a notification, and to your phone when phone alerts are on. The Today view keeps it.</small></span><input type="checkbox" id="summaryOn"></label>
   <label class="row"><span>Send it at<small>Once a day, the first time Fleet is running after this time</small></span><input type="time" id="summaryAt"></label>

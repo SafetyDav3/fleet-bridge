@@ -167,6 +167,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.12.0**: Local first. When every project at work posts through Fleet Link, Fleet looks at GitHub every 5 minutes instead of every 20 seconds. Options: Copy to the phone (off keeps Fleet Link posts entirely on this PC).
 - **2.11.2**: A project moving to Fleet Link no longer gets old notes it already read through GitHub.
 - **2.11.1**: Check now waits for the update check, so it says when a new Fleet is ready instead of "Up to date".
 - **2.11.0**: Fleet Link: Claude sessions on this PC post through a local connector and show at once; fleet_wait hands them your tap the moment you make it. Fleet copies them to GitHub for the phone.
