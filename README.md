@@ -167,6 +167,8 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.14.0**: GFD, rebuilt: cars drive properly (they only got a seventh of their gas before), traffic turns like traffic, and the county has day and night with headlights, street lamps, lit windows, plowed snowbanks and tyre tracks.
+  Also: walls are slid along instead of stuck to, no barn sits on Highway 29 any more, the toast no longer covers what the crew says, and the sheriff's lights fade instead of blinking.
 - **2.13.1**: Options: Check now's answer sits under its description instead of squeezing it into a narrow column.
 - **2.13.0**: ETAs you can trust: Fleet learns how each project's ETAs land and shows a Likely time, an ETA record and "When everything lands" in Today; after a hail each ETA says confirmed or moved. Inbox: every question in one place, keys 1 to 6. Answer from the phone's lock screen. Brief me and spoken alerts in each theme's voice. An andon light on the desk (light/). New mission. Get Fleet Link from Options.
 - **2.12.0**: Local first. When every project at work posts through Fleet Link, Fleet looks at GitHub every 5 minutes instead of every 20 seconds. Options: Copy to the phone (off keeps Fleet Link posts entirely on this PC).

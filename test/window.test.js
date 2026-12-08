@@ -4,6 +4,7 @@
 // Run: npx electron test/window.test.js   (on Linux as root, add --no-sandbox; with no screen, wrap in xvfb-run)
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const R = path.join(__dirname, '..', 'renderer');
 let failures = 0, passes = 0;
 const check = (ok, what) => { if (ok) passes++; else { failures++; console.error('FAIL: ' + what); } };
@@ -503,6 +504,8 @@ async function run() {
   const gReach = await G(`const Wd = g._w, seen = new Uint8Array(180 * 116), q = [[60, 50]]; seen[50 * 180 + 60] = 1;
     while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= 180 || ny >= 116 || seen[ny * 180 + nx] || Wd.S[ny][nx]) continue; seen[ny * 180 + nx] = 1; q.push([nx, ny]); } }
     const bad = []; for (const [k, [x, y]] of Object.entries(Wd.place)) if (!seen[Math.floor(y) * 180 + Math.floor(x)]) bad.push(k); for (const r of Wd.roads) { const x = r.h ? Math.floor((r.a0 + r.a1) / 2) : r.c, y = r.h ? r.c : Math.floor((r.a0 + r.a1) / 2); if (!seen[y * 180 + x]) bad.push('road ' + r.c); } return bad;`);
+  const gRoadsClear = await G(`const Wd = g._w, bad = []; for (const r of Wd.roads) for (let a = r.a0; a <= r.a1; a++) for (let k = r.c - r.half; k < r.c + r.half; k++) { const x = r.h ? a : k, y = r.h ? k : a; if (Wd.S[y] && Wd.S[y][x]) { bad.push(x + ',' + y); break; } } return bad.slice(0, 6);`);
+  check(gRoadsClear.length === 0, 'GFD: no building or tree sits on a road (' + gRoadsClear.join(' ') + ')');
   check(gReach.length === 0, 'GFD: every place and road can be reached from the shop (' + gReach.join(', ') + ')');
   const gRun = await G(`const st = dt => { g.freeze = 0; window.FleetGames._step(dt); }, log = []; let guard = 0;
     const truck = () => g.cars.find(c => c.tag === 'gfd');
@@ -523,6 +526,42 @@ async function run() {
   check(gRun[0] === 7 && gRun[1] === true, 'GFD: a robot finishes all seven missions and the credits roll (' + gRun + ')');
   const gWorld = await G(`g.ready = false; g.over = false; g.credits = null; g.dlg = null; g.mis = null; g.p.car = null; g.p.x = 120 * 32; g.p.y = 60 * 32 + 40; g.stars = 2; let ai = 0, cops = 0, peds = 0, bad = 0, bust = false; for (let i = 0; i < 600; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); ai = Math.max(ai, g.cars.filter(c => c.driver === 'ai').length); cops = Math.max(cops, g.cars.filter(c => c.type === 'sheriff').length); peds = Math.max(peds, g.peds.length); bad += g.cars.filter(c => !isFinite(c.x) || !isFinite(c.y)).length; if (g.busted > 0) bust = true; } return [ai, cops, peds, bad, bust];`);
   check(gWorld[0] >= 10 && gWorld[1] >= 1 && gWorld[3] === 0, 'GFD: ten seconds in the city: traffic, the sheriff and people on the sidewalks, nothing breaks (traffic, sheriff, people, broken: ' + gWorld + ')');
+  // GFD driving: speed builds properly, a turn keeps it, ice slides, walls are slid along, not stuck to
+  const gDrive = await G(`g.ready = false; g.over = false; g.credits = null; g.dlg = null; g.mis = null; g.stars = 0; g.busted = 0; if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; }
+    if (document.activeElement) document.activeElement.blur(); const K = (k, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: k })), st = n => { for (let i = 0; i < n; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); } };
+    const c = g.cars.find(c => c.type === 'sedan' && c.driver === 'ai') || g.cars.find(c => c.type === 'plow'); g.p.x = c.x; g.p.y = c.y; c.driver = 'none'; c.joy = false; g._action(); const car = g.p.car;
+    const put = (x, y, a) => { car.x = x; car.y = y; car.a = a; car.vx = car.vy = 0; car.hp = 999; };
+    put(20 * 32, 60 * 32 + 40, 0); K('ArrowUp', true); st(150); const v2 = car.v, max = { sedan: 320, pickup: 300, plow: 190 }[car.type] || 300;
+    put(60 * 32, 60 * 32 - 20, 0); car.vx = v2; K('ArrowRight', true); st(20); K('ArrowRight', false); const keepT = Math.hypot(car.vx, car.vy) / v2, turned = car.a; K('ArrowUp', false);
+    put(139.5 * 32, 30 * 32, Math.PI / 2); car.vx = 0; car.vy = 200; K('ArrowLeft', true); st(20); K('ArrowLeft', false); const fx = Math.cos(car.a), fy = Math.sin(car.a), slide = Math.abs(-car.vx * fy + car.vy * fx);
+    put(52 * 32 - 30, 38 * 32, 0); const wy = car.y; car.vx = 120; car.vy = 120; car.a = Math.PI / 4; K('ArrowUp', true); st(90); K('ArrowUp', false);
+    const moved = Math.abs(car.y - wy);
+    return [car.type, Math.round(v2 / max * 100), Math.round(keepT * 100), Math.round(slide), Math.round(moved), Math.round(turned * 57)];`);
+  check(gDrive[1] >= 80 && gDrive[2] >= 85 && gDrive[5] >= 30 && gDrive[3] >= 60 && gDrive[4] >= 40, 'GFD driving: 2.5 s of gas reaches 80% of top speed, a hard turn at speed keeps 85% of it, the frozen river slides, a wall is slid along (car, % of top speed, % kept in the turn, sideways slide px/s, px slid along the wall, degrees turned: ' + gDrive + ')');
+  // GFD traffic: twenty seconds in town, every car turns at a car's pace (no jumps, no snapping round) and they keep apart
+  const gTraffic = await G(`g.ready = false; g.dlg = null; g.mis = null; g.stars = 0; if (g.p.car) { g.p.car.driver = 'none'; g.p.car = null; } g.p.x = 130 * 32; g.p.y = 46 * 32 + 70; g.cars = g.cars.filter(c => c.driver !== 'ai');
+    for (let i = 0; i < 600; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); }
+    const last = new Map(); let jumps = 0, snaps = 0, over = 0, n = 0;
+    for (let i = 0; i < 1200; i++) { g.freeze = 0; window.FleetGames._step(1 / 60);
+      const ai = g.cars.filter(k => k.driver === 'ai'); n = Math.max(n, ai.length);
+      for (const k of ai) { const l = last.get(k.id); if (l) { if (Math.hypot(k.x - l.x, k.y - l.y) > 12) jumps++; let da = Math.abs(k.a - l.a) % (2 * Math.PI); if (da > Math.PI) da = 2 * Math.PI - da; if (da > .3) snaps++; } last.set(k.id, { x: k.x, y: k.y, a: k.a }); }
+      for (let a = 0; a < ai.length; a++) for (let b = a + 1; b < ai.length; b++) if (Math.hypot(ai[a].x - ai[b].x, ai[a].y - ai[b].y) < 16) over++; }
+    return [n, jumps, snaps, over];`);
+  check(gTraffic[0] >= 10 && gTraffic[1] === 0 && gTraffic[2] === 0 && gTraffic[3] <= 40, 'GFD traffic: cars turn at a car\'s pace, never jump or snap round, and hardly ever overlap (cars, jumps, snaps, overlapping frames: ' + gTraffic + ')');
+  // GFD night: the clock runs, night is darker than day, the lights draw without error, and nothing in GFD blinks on and off
+  const gNight = await G(`g.ready = false; g.dlg = null; g.p.car = null; g.p.x = 120 * 32; g.p.y = 46 * 32 + 70; g.msgT = 0;
+    const cv = document.getElementById('gCanvas'), ctx = cv.getContext('2d'), lum = () => { const d = ctx.getImageData(200, 150, 400, 300).data; let s = 0; for (let i = 0; i < d.length; i += 16) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 16) / 3; };
+    const t0 = g.tod; for (let i = 0; i < 60; i++) { g.freeze = 0; window.FleetGames._step(1 / 60); } const ran = g.tod - t0;
+    g.tod = 12; g.draw(); const day = lum(); g.tod = 23; g.draw(); const night = lum(); g.tod = 12;
+    return [+(ran * 60).toFixed(1), Math.round(day), Math.round(night)];`);
+  check(Math.abs(gNight[0] - 4) < .5 && gNight[2] < gNight[1] * .75, 'GFD: the clock runs an hour every 15 s and night is clearly darker than day (game minutes per real second, day light, night light: ' + gNight + ')');
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'games.js'), 'utf8'), gfdSrc = src.slice(src.indexOf('function gfdWorld'), src.indexOf('window.FleetGames ='));
+    const blinks = gfdSrc.match(/Math\.floor\(t \* \d+\) % 2/g) || [];
+    check(blinks.length === 0, 'GFD: nothing blinks on and off; the sheriff\'s lights, the beacon and the stars fade (' + blinks.length + ' on/off blinks)'); }
+  const gPerf = await G(`g.ready = false; g.dlg = null; g.stars = 3; const c = g.cars.find(c => c.type !== 'sheriff'); if (g.p.car) g.p.car.driver = 'none'; g.p.car = null; g.p.x = c.x; g.p.y = c.y; c.driver = 'none'; c.joy = false; g._action(); g.p.car.x = 124 * 32; g.p.car.y = 60 * 32 + 40; g.p.car.a = 0; g.tod = 22;
+    for (let i = 0; i < 120; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); g.draw(); }
+    const t0 = performance.now(); for (let i = 0; i < 60; i++) { g.freeze = 0; g.bustT = 0; window.FleetGames._step(1 / 60); g.draw(); } g.stars = 0; return +((performance.now() - t0) / 60).toFixed(1);`);
+  check(typeof gPerf === 'number' && gPerf < 30, 'GFD: a night frame in town with the sheriff out draws quickly, even without a graphics card (ms: ' + gPerf + ')');
   // Dope Run: buttons, not keys; buy, sell, travel, interest, the end of day 30
   await js(`document.querySelector('[data-game="dope"]').click()`); await new Promise(r => setTimeout(r, 120));
   check(!(await js(`document.getElementById('gDom').hidden`)) && (await js(`document.getElementById('gCanvas').hidden`)) && /Day/.test(await js(`document.getElementById('gDom').textContent`)), 'Dope Run opens as buttons and a market, not the canvas');
