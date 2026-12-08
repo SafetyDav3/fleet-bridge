@@ -368,7 +368,9 @@ async function githubDocs() {
     for (const f of rl) {
       const id = f.name.slice(0, -5);
       if (!hasLocal(id) || replyShas[f.name] === f.sha) continue;
-      try { mergeReplyLocal(id, JSON.parse(await api(`repos/${settings.repo}/contents/replies/${f.name}?ref=main`, { raw: true }))); replyShas[f.name] = f.sha; } catch {}
+      // only what the Claude has not had yet: a message older than its GitHub reply_seen was read before it moved to Fleet Link
+      const seen = Date.parse((docs.find(d => d.id === id) || {}).reply_seen) || 0;
+      try { const r = JSON.parse(await api(`repos/${settings.repo}/contents/replies/${f.name}?ref=main`, { raw: true })); if (Array.isArray(r.messages)) r.messages = r.messages.filter(m => (Date.parse(m.at) || 0) > seen); mergeReplyLocal(id, r); replyShas[f.name] = f.sha; } catch {}
     }
   } catch {}
   return docs;
