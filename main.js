@@ -374,6 +374,7 @@ async function githubDocs() {
   return docs;
 }
 let ghCache = [];
+let updateP = null;   // the update check a poll started, so Check now can wait for its answer
 
 let pollP = null;
 function poll() {
@@ -399,7 +400,7 @@ async function pollOnce() {
   // Tidy up closed alerts and marks only once GitHub has answered: right after a start the network may not be up yet,
   // and pruning against the Drive projects alone would forget everything you closed on the GitHub ones.
   recordHistory(); if (gh || !String(settings.repo || '').trim()) prune();
-  if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); checkForUpdate().catch(() => {}); }
+  if (gh && settings.checkUpdates && Date.now() - lastUpdateCheck > 30 * 60000) { lastUpdateCheck = Date.now(); updateP = checkForUpdate().catch(() => {}); }
   sendStatus();
   if (ok) autoCheckIn().catch(() => {});
   mirrorSoon();
@@ -741,6 +742,7 @@ ipcHandle('refresh', async () => {
   const before = new Map(projects.map(p => [p.id, String(p.updated)]));
   lastUpdateCheck = 0;
   await poll();
+  if (updateP) { await updateP; updateP = null; }   // Check now said "Up to date" while the update check was still on its way (2.11.0)
   const changed = projects.filter(p => before.get(p.id) !== String(p.updated)).length;
   return { ok: feed.ok, error: feed.error, changed, update: update && update.state === 'ready' ? update.version : '', at: Date.now() };
 });
