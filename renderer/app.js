@@ -78,7 +78,7 @@ function linkState(p){
 const dec=p=>window.FleetCore?FleetCore.cleanDecision(p.decision):null;
 let pend={};   // id -> { key, label, until, timer }: a tapped choice waiting out its undo time
 function lastChoice(p){const seen=Date.parse(p.reply_seen)||0,r=(replies[p.id]||[]).filter(x=>x.choice),l=r[r.length-1];return l?{key:l.choice,read:seen>=Date.parse(l.at)}:null}
-function decHTML(p,big){const d=dec(p);if(!d)return '';const pd=pend[p.id],lc=lastChoice(p);
+function decHTML(p,big){const d=dec(p);if(!d||(!big&&isAcked(p)))return '';const pd=pend[p.id],lc=lastChoice(p);
   if(pd)return '<div class="dec pend" data-dec="'+esc(p.id)+'" role="status"><span>Sending <b>'+esc(pd.key+': '+pd.label)+'</b> in <i data-cd="'+pd.until+'">5</i> s</span><button class="ob" data-undo>Undo</button></div>';
   return '<div class="dec'+(big?' big':'')+'" data-dec="'+esc(p.id)+'" role="group" aria-label="'+esc(d.q||'Choose one')+'">'+(big&&d.q?'<div class="dq">'+esc(d.q)+'</div>':'')+
    d.options.map(o=>'<button class="opt'+(o.recommended?' rec':'')+(lc&&lc.key===o.key?' picked':'')+'" data-opt="'+esc(o.key)+'"'+(lc&&lc.key===o.key?' aria-pressed="true"':'')+'><b>'+esc(o.key)+'</b><span>'+esc(o.label)+(o.recommended?'<em>Recommended</em>':'')+(big&&o.detail?'<small>'+esc(o.detail)+'</small>':'')+'</span></button>').join('')+
@@ -94,7 +94,8 @@ function undo(id){const pd=pend[id];if(pd){clearTimeout(pd.timer);delete pend[id
 document.addEventListener('click',e=>{const b=e.target.closest('[data-opt],[data-undo]'),box=b&&b.closest('[data-dec]');if(!box)return;e.stopPropagation();e.preventDefault();
   if(b.hasAttribute('data-undo'))undo(box.dataset.dec);else choose(box.dataset.dec,b.dataset.opt)},true);
 
-const isWait=p=>!!(p.waiting&&String(p.waiting).trim());
+// Waiting on Dave, unless he closed that alert (it comes back when the question changes).
+const isWait=p=>!!(p.waiting&&String(p.waiting).trim())&&!isAcked(p);
 let sized={};   // id -> 'mini' | 'full': a console you shrank or opened, overriding the Compact switch
 const isMini=p=>!route().id&&(sized[p.id]?sized[p.id]==='mini':dense);
 // one status light per console, with its word beside it (never colour alone)
@@ -143,7 +144,7 @@ function notAnswering(p){if(isDone(p)||isWait(p)||!['stale','down'].includes(lin
 // A Claude that keeps posting but never reads its notes: it posted 10+ minutes after a note and its reply_seen is still older.
 function unreadNote(p){const seen=Date.parse(p.reply_seen)||0,upd=Date.parse(p.updated)||0;return (replies[p.id]||[]).filter(r=>{const t=Date.parse(r.at)||0;return t>seen&&upd-t>10*60000}).pop()||null}
 function notesHTML(p){const r=unreadNote(p);if(!r)return '';const chat=chatOf(p);
-  return '<div class="chk late nr"><span>Its Claude has posted since your note at '+esc(hm(new Date(r.at)))+' but has not read it. Its Fleet instructions may be out of date: in its chat, type /fleet.</span>'+(chat?'<button class="chip go" data-wake="/fleet" title="Copies /fleet and opens the chat: paste it and press Enter">Open chat</button>':'')+'</div>'}
+  return '<div class="chk late nr"><span>Your note from '+esc(hm(new Date(r.at)))+' has not been read, though Claude has posted since. In its chat, type /fleet.</span>'+(chat?'<button class="chip go" data-wake="/fleet" title="Copies /fleet and opens the chat: paste it and press Enter">Open chat</button>':'')+'</div>'}
 function checkHTML(p){if(isDone(p)||isWait(p)||!['stale','down'].includes(linkState(p)))return '';
   const r=(replies[p.id]||[]).filter(x=>x.ping),c=r[r.length-1],at=c?Date.parse(c.at):0,upd=Date.parse(p.updated)||0;
   if(!at||at<upd)return '<div class="chk"><span>No report for a while.</span><button class="chip" data-check>Ask for an update</button></div>';
@@ -229,7 +230,7 @@ function card(p){
   if(theme==='andon')return board(p);
   if(theme==='minimal')return plain(p);
   const solo=route().id;
-  const id=esc(p.id), ls=linkState(p), wait=!!(p.waiting&&String(p.waiting).trim());
+  const id=esc(p.id), ls=linkState(p), wait=isWait(p);
   const pct=Math.max(0,Math.min(100,Number(p.pct)||0)), lit=Math.round(pct/5);
   let seg='';for(let i=0;i<20;i++)seg+='<div class="sg'+(i<lit?' on':'')+(i===lit-1&&pct<100?' bl':'')+'"></div>';
   const stages=(Array.isArray(p.stages)?p.stages:[]).map(s=>'<span class="'+(s.state==='done'?'dn':s.state==='now'?'nw bl':'')+'">'+esc(s.name)+'</span>').join('');
@@ -290,7 +291,7 @@ function detail(p,k){
    code:(p.name||'')+(p.next?' · Next: '+p.next:'')}[k]||''}
 
 
-function stateOf(p){const ls=linkState(p),wait=!!(p.waiting&&String(p.waiting).trim());return{ls,wait,done:isDone(p),pct:Math.max(0,Math.min(100,Number(p.pct)||0)),eta:Date.parse(p.eta),upd:Date.parse(p.updated)}}
+function stateOf(p){const ls=linkState(p),wait=isWait(p);return{ls,wait,done:isDone(p),pct:Math.max(0,Math.min(100,Number(p.pct)||0)),eta:Date.parse(p.eta),upd:Date.parse(p.updated)}}
 function msgOf(p,S){if(S.wait)return['w','⏸ Waiting on you: '+p.waiting];if(S.ls==='power')return['s','Holding on reserve power'];if(S.ls==='stale')return['s','No report for a while'];if(S.ls==='down')return['s','Link down'];if(S.done)return['','Mission complete'];return['','All systems nominal']}
 function tile(p){const S=stateOf(p),[mc,mt]=msgOf(p,S);
   return '<article class="tile'+(S.wait?' wait':'')+(S.ls!=='ok'&&!S.wait?' stale':'')+(S.done?' fin':'')+'" data-id="'+esc(p.id)+'" tabindex="0">'+
@@ -438,7 +439,7 @@ function render(){
   const wa=w.filter(p=>!isAcked(p)&&!isSnoozed(p)&&!(p.id===solo&&tab!=='status'));   // the project's own screen already shows its question
   if(wa.length){al.classList.add('on');al.innerHTML=wa.map(p=>{const t='⏸ Waiting on you: '+(p.name||p.id)+': '+p.waiting;return '<div class="al" data-id="'+esc(p.id)+'"><span title="'+esc(t)+'">'+esc(t)+'</span>'+
     '<button class="ab" data-reply>Reply</button><button class="ab" data-snooze="15" title="Hide this alert for 15 minutes">Snooze 15 min</button><button class="ab" data-snooze="60" title="Hide this alert for an hour">1 h</button>'+
-    '<button class="ax" title="Dismiss this alert (it comes back if the request changes)" aria-label="Dismiss alert">'+ico('x')+'</button></div>'}).join('')}else{al.classList.remove('on');al.innerHTML=''}
+    '<button class="ax" title="Close this alert, here and on its console (it comes back if the question changes; Reply still has it)" aria-label="Close alert">'+ico('x')+'</button></div>'}).join('')}else{al.classList.remove('on');al.innerHTML=''}
   w.forEach(p=>{if(isAcked(p))document.querySelectorAll('[data-id="'+CSS.escape(p.id)+'"].wait').forEach(e=>e.classList.add('ack'))});
   const st=sorted.filter(p=>linkState(p)!=='ok').length;
   $('cnt').textContent=(solo?'Single console // ':'')+(sorted.length-sorted.filter(isDone).length)+' running'+(sorted.filter(isDone).length?' · '+sorted.filter(isDone).length+' finished':'')+' · '+(w.length?w.length+' need you':'none need you')+(st?' · '+st+' quiet':'')+(sorted.filter(notAnswering).length?' · '+sorted.filter(notAnswering).length+' not answering':'')+(qq?' · showing '+sorted.length+' for “'+query.trim()+'”':'');

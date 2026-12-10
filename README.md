@@ -167,6 +167,7 @@ release `v<version>`, after the tests pass. Fleet installs an update only when i
 
 The first line of a version's entry is what Fleet shows on its Update now bar.
 
+- **2.18.1**: Closing an alert closes it on its console too (Reply still has the question). Fleet Link 1.2.1: an alert only when Claude really needs you (a permission prompt says what it wants to run, a turn that ends on a question shows the question); turns that end on a report, the "waiting for your input" notice and background-task notes raise none.
 - **2.18.0**: A cleaner bridge: one toolbar row (the two things you do, then round icons with tooltips for the report, usage, sound, full screen, games and Options), and every console has the same four round buttons (pin, shrink, focus, close).
   Also: Snooze 15 min says what it does, the Likely line no longer runs into the ETA, and compact consoles keep their names readable.
 - **2.17.0**: Reports without asking: Fleet Link 1.2.0 tells Fleet when a Claude Code session starts work, when it asks you for a permission or an answer (Fleet goes red at once), and when its turn ends, and passes your messages in mid-work. Fleet works out an ETA from each job's pace when Claude's is missing or out of date.

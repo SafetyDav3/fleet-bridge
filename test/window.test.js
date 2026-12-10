@@ -101,7 +101,7 @@ async function run() {
     await P({ replies: { stale: [{ text: 'Fleet check-in', at: iso(10), ping: true }] } });
     check(/NO ANSWER/.test(await js(`document.querySelector('[data-id="stale"] [data-d="link"]').textContent`)) && /1 not answering/.test(await js(`document.getElementById('cnt').textContent`)), 'asked 10 min ago with no report since: Not answering, on the console and in the count');
     await P({ replies: { long: [{ text: 'Please also check phones', at: iso(30) }] } });
-    check(/has not read it/.test(await js(`(document.querySelector('[data-id="long"] .nr')||{}).textContent||''`)) && await js(`document.querySelector('[data-id="long"] .nr [data-wake]').dataset.wake`) === '/fleet', 'a Claude that posts but never reads its notes is flagged, with /fleet ready to paste');
+    check(/has not been read/.test(await js(`(document.querySelector('[data-id="long"] .nr')||{}).textContent||''`)) && await js(`document.querySelector('[data-id="long"] .nr [data-wake]').dataset.wake`) === '/fleet', 'a Claude that posts but never reads its notes is flagged, with /fleet ready to paste');
     await P({ projects: projects.map(p => p.id === 'long' ? { ...p, reply_seen: iso(29) } : p), replies: { long: [{ text: 'Please also check phones', at: iso(30) }] } });
     check(!(await js(`!!document.querySelector('[data-id="long"] .nr')`)), 'once it has read the note, the flag goes');
     // Today
@@ -133,6 +133,15 @@ async function run() {
     await P({ projects: [...payload.projects, { id: 'pace', name: 'Pace project', kind: 'code', step: 'Sweeping', pct: 60, updated: iso(0), eta: iso(10) }], history: { pace: [{ at: iso(20), step: 'a', pct: 20 }, { at: iso(10), step: 'b', pct: 40 }, { at: iso(0), step: 'c', pct: 60 }] } });
     const pace = await js(`(document.querySelector('[data-id="pace"] .likely')||{}).textContent||''`);
     check(/^Likely .* at its pace \(40% in 20 min\)/.test(pace), 'with its ETA gone by, Fleet works out when it will be done from its pace (' + pace + ')');
+    await P({});
+  }
+  { // closing an alert closes it on its console too; Reply still has the question (2.18.1)
+    const P = (extra) => js(`window.__push(${JSON.stringify({ ...payload, ...extra })})`).then(() => new Promise(r => setTimeout(r, 250)));
+    await P({ projects: [...payload.projects, { id: 'ask', name: 'Ask project', kind: 'code', step: 'Explode view', pct: 50, updated: iso(0), waiting: 'Slider or button?', decision: { q: 'Explode style?', options: [{ key: 'A', label: 'Slider' }, { key: 'B', label: 'Button' }] } }] });
+    const before = await js(`(() => { const c = document.querySelector('.con[data-id="ask"]'); return [!!c.querySelector('.ft.w'), !!c.querySelector('[data-pick], .dec button'), !!document.querySelector('#alert .al[data-id="ask"]')]; })()`);
+    await js(`document.querySelector('#alert .al[data-id="ask"] .ax').click()`); await new Promise(r => setTimeout(r, 200));
+    const after = await js(`(() => { const c = document.querySelector('.con[data-id="ask"]'); return [!!c.querySelector('.ft.w'), !!c.querySelector('[data-pick], .dec button'), !!document.querySelector('#alert .al[data-id="ask"]'), c.className.includes('wait')]; })()`);
+    check(before[0] && before[2] && !after[0] && !after[1] && !after[2] && !after[3], 'closing an alert takes it off its console too, question, buttons and red edge (before: ' + before + '; after: ' + after + ')');
     await P({});
   }
   { // the toolbar and the card buttons follow one standard (2.18.0)

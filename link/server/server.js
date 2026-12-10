@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 
-const SERVER = { name: 'fleet-link', version: '1.2.0' };
+const SERVER = { name: 'fleet-link', version: '1.2.1' };
 const DIR = process.env.FLEET_LINK_DIR || path.join(process.env.LOCALAPPDATA ||
   (process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support') : path.join(os.homedir(), '.local', 'share')), 'FleetLink');
 const STATUS = path.join(DIR, 'status'), REPLIES = path.join(DIR, 'replies');
